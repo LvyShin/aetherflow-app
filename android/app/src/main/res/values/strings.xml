@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">以太记账</string>
+    <string name="title_activity_main">以太记账</string>
+    <string name="package_name">app.aetherflow.wallet</string>
+    <string name="custom_url_scheme">app.aetherflow.wallet</string>
+</resources>

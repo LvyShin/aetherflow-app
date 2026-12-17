@@ -20,7 +20,7 @@ async function exportFullBackup(): Promise<void> {
     const snapshot = await store.exportBackup()
     const content = encodeSnapshotToBackupJson(snapshot)
     const fileName = buildBackupFileName()
-    downloadTextFile(fileName, content, 'application/json')
+    await downloadTextFile(fileName, content, 'application/json')
     message.value = `已导出完整备份：${fileName}`
   })
 }
@@ -29,7 +29,7 @@ async function exportLedgerJson(): Promise<void> {
   await runAction(async () => {
     const content = await store.exportLedgerJson()
     const fileName = buildLedgerFileName()
-    downloadTextFile(fileName, content, 'application/json')
+    await downloadTextFile(fileName, content, 'application/json')
     message.value = `已导出流水账本：${fileName}`
   })
 }

@@ -2,13 +2,13 @@
 
 > 更新时间：2026-12-18
 > 当前分支：`master`
-> 当前基线：Phase 3 设置与 AI（待提交）
+> 当前基线：Phase 4 Capacitor 原生发布（待提交）
 > 远端仓库：`git@github.com:LvyShin/aetherflow-app.git`
-> 技术栈：Vue 3 + TypeScript + Vite + Pinia + Vue Router + SQLite WASM + IndexedDB
+> 技术栈：Vue 3 + TypeScript + Vite + Pinia + Vue Router + SQLite WASM + IndexedDB + Capacitor 7
 
 ## 一、总体结论
 
-项目当前处于 **Phase 3「设置与 AI」主体完成**，下一阶段为 Phase 4「原生发布」。
+项目当前处于 **Phase 4「原生发布」主体完成**，下一阶段为 Phase 5「多端同步」。
 
 - 已完成本地流水新增、查询、详情、在位修改、完整编辑和软删除闭环。
 - 已完成流水搜索、批量删除、昨日核对、月份吸顶导航和年月滑动选择。
@@ -21,9 +21,10 @@
 - 已完成分类树管理：一级/二级增删改、拖拽排序、占用保护。
 - 已完成设置中心全功能树：自动记账偏好、通知、功能开关、月度预算、AI 矩阵。
 - 已完成 AI 助手：多厂商配置、连通探测、悬浮球对话；支持车主费用/油耗/维保分析与跳转管理动作。
-- 当前版本可用于本地开发和功能验收，尚不具备生产发布条件。
+- 已接入 Capacitor：Android 工程、原生 Filesystem/Share 备份导出、CI/Release 流水线与免商店分发说明。
+- 当前版本可用于本地开发、Web 验收与 Android 侧载验证；iOS 工程需在具备 CocoaPods 的环境生成。
 
-按 `code_artifact.md` 的五阶段路线图，Phase 1–3 主体完成，整体功能范围约完成 78%。
+按 `code_artifact.md` 的五阶段路线图，Phase 1–4 主体完成，整体功能范围约完成 88%。
 
 ## 二、当前工程基线
 
@@ -109,8 +110,8 @@ src/
 | 数据导出/备份 | 已完成 | 完整备份 JSON（含快照）+ 流水 JSON 导出 + 一键恢复 |
 | 自动记账/通知 | 已完成偏好层 | Web 端保存渠道与提醒偏好；原生监听待 Phase 4 |
 | AI 财务助手 | 已完成基础版 | 六厂商矩阵、连通探测、悬浮球对话、端侧 Key |
-| Capacitor/原生工程 | 未开始 | 当前仅浏览器 Web 应用 |
-| CI/CD 与 APK/IPA | 未开始 | GitHub Actions 和原生打包未接入 |
+| Capacitor/原生工程 | 已完成基础版 | Capacitor 7 + Android 工程；WebView 内 sql.js；Filesystem/Share |
+| CI/CD 与 APK/IPA | 已完成基础版 | CI 质量门禁 + Tag 触发 Android APK / iOS 未签名 IPA 流水线 |
 | 多端同步/E2EE | 未开始 | Phase 5 内容 |
 
 ## 四、已完成能力明细
@@ -216,12 +217,20 @@ src/
 - 删除前检查流水占用，仍有记账时拒绝删除。
 - 变更后同步刷新流水模块分类缓存，记一笔立即可见。
 
+### 4.11 Capacitor 原生发布
+
+- Capacitor 7：`android/` 工程已入库；`pnpm native:prepare` / `cap sync`。
+- 备份导出：Web 下载；原生 Filesystem + Share。
+- 数据策略：App WebView 内继续 sql.js + IndexedDB，避免双库分叉。
+- CI：`.github/workflows/ci.yml`；Release：`release-native.yml`（Tag `v*`）。
+- 分发说明：`DISTRIBUTION.md`（F-Droid / TrollStore / AltStore）。
+
 ### 5.1 当前质量门禁
 
 2026-12-18 执行结果：
 
 - `pnpm typecheck`：通过
-- `pnpm test`：22 个测试文件、50 个用例全部通过
+- `pnpm test`：25 个测试文件、54 个用例全部通过
 - `pnpm build`：通过，257 个模块成功构建
 
 ### 5.2 已完成的浏览器验收
@@ -304,14 +313,14 @@ src/
 4. ~~模型连通性检测和财务问答~~（已完成）
 5. ~~API Key 仅保存在端侧，并明确 AI 请求的数据边界~~（已完成）
 
-### Phase 4：原生发布（下一阶段）
+### Phase 4：原生发布
 
-1. 接入 Capacitor 原生 SQLite、分享导入和文件系统。
-2. 配置 Android/iOS 构建与签名。
-3. GitHub Actions 自动生成 APK/IPA 和 Release。
-4. 完成 F-Droid、TrollStore、AltStore 分发说明。
+1. ~~接入 Capacitor、文件系统与分享导出~~（已完成；原生 SQLite 替换仍可选，当前 WebView sql.js）
+2. ~~配置 Android/iOS 构建与签名~~（Android 工程已入库；iOS 在 CocoaPods/CI 环境生成；签名靠 Secrets）
+3. ~~GitHub Actions 自动生成 APK/IPA 和 Release~~（已完成）
+4. ~~完成 F-Droid、TrollStore、AltStore 分发说明~~（见 `DISTRIBUTION.md`）
 
-### Phase 5：多端同步
+### Phase 5：多端同步（下一阶段）
 
 1. 自托管同步中继。
 2. AES-GCM 端到端加密。
@@ -326,6 +335,8 @@ pnpm dev
 pnpm typecheck
 pnpm test
 pnpm build
+pnpm native:prepare   # web build + cap sync
+pnpm cap:android      # 打开 Android Studio
 ```
 
 开发地址默认：

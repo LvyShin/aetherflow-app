@@ -1,6 +1,24 @@
 node_modules
 dist
+dist-native
 *.local
 .DS_Store
 *.tsbuildinfo
 coverage
+
+# Capacitor / Android local
+android/.gradle
+android/build
+android/app/build
+android/local.properties
+android/captures
+*.apk
+*.aab
+*.ipa
+*.xcarchive
+
+# Capacitor / iOS local
+ios/App/Pods
+ios/App/Podfile.lock
+ios/DerivedData
+ios/App/App/public

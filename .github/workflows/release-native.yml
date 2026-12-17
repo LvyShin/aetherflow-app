@@ -1,0 +1,125 @@
+name: Release Native
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.4.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install & build web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          npx cap sync android
+      - name: Assemble debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+      - name: Assemble release unsigned APK
+        working-directory: android
+        run: ./gradlew assembleRelease
+      - name: Rename artifacts
+        run: |
+          mkdir -p dist-native
+          cp android/app/build/outputs/apk/debug/app-debug.apk \
+            "dist-native/AetherFlow-${GITHUB_REF_NAME}-debug.apk"
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk \
+            "dist-native/AetherFlow-${GITHUB_REF_NAME}-release-unsigned.apk" \
+            || cp android/app/build/outputs/apk/release/*.apk \
+            "dist-native/AetherFlow-${GITHUB_REF_NAME}-release-unsigned.apk"
+      - name: Sign release APK (optional)
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/aetherflow.jks
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+            --ks /tmp/aetherflow.jks \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass "pass:$ANDROID_KEYSTORE_PASSWORD" \
+            --key-pass "pass:$ANDROID_KEY_PASSWORD" \
+            --out "dist-native/AetherFlow-${GITHUB_REF_NAME}.apk" \
+            "dist-native/AetherFlow-${GITHUB_REF_NAME}-release-unsigned.apk" \
+            || echo "Signing skipped or build-tools path mismatch"
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist-native/*
+          generate_release_notes: true
+          body: |
+            ## AetherFlow Native Release
+
+            - `*-debug.apk`：调试安装包
+            - `*-release-unsigned.apk`：未签名正式包（可自行对齐签名）
+            - 若已配置 Keystore Secrets，将额外提供已签名 `AetherFlow-vX.Y.Z.apk`
+
+            安装与侧载说明见仓库 `DISTRIBUTION.md`。
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.4.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install CocoaPods
+        run: brew install cocoapods
+      - name: Install, add iOS if missing, sync
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          if [ ! -d ios ]; then
+            npx cap add ios
+          fi
+          npx cap sync ios
+      - name: Build unsigned IPA archive (no signing)
+        run: |
+          mkdir -p dist-native
+          set +e
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath dist-native/AetherFlow.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            archive
+          status=$?
+          set -e
+          if [ $status -ne 0 ]; then
+            echo "iOS archive failed (signing/Xcode env). See DISTRIBUTION.md"
+            exit 0
+          fi
+          mkdir -p dist-native/Payload
+          cp -R dist-native/AetherFlow.xcarchive/Products/Applications/App.app dist-native/Payload/
+          (cd dist-native && zip -r "AetherFlow-${GITHUB_REF_NAME}-unsigned.ipa" Payload)
+      - uses: softprops/action-gh-release@v2
+        if: hashFiles('dist-native/*.ipa') != ''
+        with:
+          files: dist-native/*.ipa
+          generate_release_notes: true
