@@ -41,6 +41,19 @@ describe('finance_prompt', () => {
     expect(summary.monthExpenseCents).toBe(5000)
     expect(summary.monthIncomeCents).toBe(50000)
     expect(summary.topMerchants[0]).toMatchObject({ name: '美团', amount: 5000 })
-    expect(buildFinanceSystemPrompt(summary)).toContain('本月支出')
+    expect(
+      buildFinanceSystemPrompt({
+        ...summary,
+        year: new Date().getFullYear(),
+        vehicleSummary: {
+          vehicleCount: 0,
+          yearTotalCostCents: 0,
+          yearFuelCostCents: 0,
+          vehicles: [],
+          dueMaintenance: [],
+          topCostVehicle: null,
+        },
+      }),
+    ).toContain('本月支出')
   })
 })

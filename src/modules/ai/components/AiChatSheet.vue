@@ -3,10 +3,17 @@ import { nextTick, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import BaseSheet from '../../../shared/components/BaseSheet.vue'
 import AppIcon from '../../../shared/components/AppIcon.vue'
-import { useAiStore } from '../stores/use_ai_store'
+import { useAiStore, VEHICLE_QUICK_PROMPTS } from '../stores/use_ai_store'
 
 const aiStore = useAiStore()
-const { chatOpen, messages, chatting, error } = storeToRefs(aiStore)
+const {
+  chatOpen,
+  messages,
+  chatting,
+  error,
+  pendingAction,
+  pendingActionLabel,
+} = storeToRefs(aiStore)
 const draft = ref('')
 const listRef = ref<HTMLElement | null>(null)
 
@@ -24,19 +31,36 @@ async function submit(): Promise<void> {
   draft.value = ''
   await aiStore.sendMessage(text)
 }
+
+async function askQuick(prompt: string): Promise<void> {
+  if (chatting.value) return
+  await aiStore.sendMessage(prompt)
+}
 </script>
 
 <template>
   <BaseSheet :open="chatOpen" label="AI 财务助手" @close="aiStore.closeChat()">
     <header class="sheet-header">
       <div>
-        <h2>AI 财务助手</h2>
-        <small>仅发送本月摘要，Key 保存在本机</small>
+        <h2>AI 财务 · 车主助手</h2>
+        <small>仅发送本月账本摘要 + 车主汇总，Key 保存在本机</small>
       </div>
       <button aria-label="关闭" type="button" @click="aiStore.closeChat()">
         <AppIcon name="close" />
       </button>
     </header>
+
+    <div class="quick-row" aria-label="车主快捷提问">
+      <button
+        v-for="prompt in VEHICLE_QUICK_PROMPTS"
+        :key="prompt"
+        type="button"
+        :disabled="chatting"
+        @click="askQuick(prompt)"
+      >
+        {{ prompt }}
+      </button>
+    </div>
 
     <div ref="listRef" class="messages">
       <div
@@ -47,8 +71,16 @@ async function submit(): Promise<void> {
       >
         {{ message.content }}
       </div>
-      <p v-if="chatting" class="typing">正在分析…</p>
+      <p v-if="chatting" class="typing">正在分析账本与车主数据…</p>
       <p v-if="error && !chatting" class="error">{{ error }}</p>
+    </div>
+
+    <div v-if="pendingAction" class="action-bar">
+      <span>建议操作：{{ pendingActionLabel }}</span>
+      <div>
+        <button type="button" @click="aiStore.dismissPendingAction()">忽略</button>
+        <button class="primary" type="button" @click="aiStore.applyPendingAction()">执行</button>
+      </div>
     </div>
 
     <form class="composer" @submit.prevent="submit">
@@ -56,7 +88,7 @@ async function submit(): Promise<void> {
         v-model="draft"
         :disabled="chatting"
         maxlength="500"
-        placeholder="例如：本月哪类支出偏高？"
+        placeholder="例如：昂科威维保到期了吗？今年油费多少？"
         type="text"
       />
       <button :disabled="chatting || !draft.trim()" type="submit">发送</button>
@@ -96,10 +128,43 @@ small,
   cursor: pointer;
 }
 
+.quick-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.quick-row::-webkit-scrollbar {
+  display: none;
+}
+
+.quick-row button {
+  flex: 0 0 auto;
+  max-width: 180px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-soft);
+  color: var(--muted-strong);
+  font-size: 0.6rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quick-row button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .messages {
   display: grid;
   gap: 8px;
-  max-height: 46vh;
+  max-height: 42vh;
   margin-bottom: 12px;
   overflow-y: auto;
 }
@@ -129,6 +194,40 @@ small,
 
 .error {
   color: var(--danger);
+}
+
+.action-bar {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--line));
+  border-radius: 14px;
+  background: var(--primary-soft);
+  font-size: 0.68rem;
+}
+
+.action-bar div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.action-bar button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted-strong);
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.action-bar button.primary {
+  background: var(--primary);
+  color: white;
 }
 
 .composer {
