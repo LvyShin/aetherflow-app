@@ -66,11 +66,9 @@ function openFullEditor(transaction: TransactionView): void {
 }
 
 function sumFlow(rows: TransactionView[], flowType: 'EXPENSE' | 'INCOME'): number {
-  return Math.round(
-    rows
-      .filter((transaction) => transaction.flowType === flowType)
-      .reduce((total, transaction) => total + transaction.amount, 0) * 100,
-  ) / 100
+  return rows
+    .filter((transaction) => transaction.flowType === flowType)
+    .reduce((total, transaction) => total + transaction.amount, 0)
 }
 </script>
 

@@ -4,7 +4,7 @@ import { parseBillTimestamp } from '../utils/datetime'
 
 describe('bill value parsers', () => {
   it('parses signed display characters and grouped amounts', () => {
-    expect(parseBillAmount('¥1,234.56')).toBe(1234.56)
+    expect(parseBillAmount('¥1,234.56')).toBe(123456)
     expect(parseBillAmount('/')).toBeNull()
   })
 

@@ -5,7 +5,7 @@ import { normalizeTransactionDraft } from './transaction_validator'
 const validDraft: TransactionDraft = {
   accountId: 'account:wechat',
   categoryId: 'category:expense:food:0',
-  amount: 12.345,
+  amount: 1234.6,
   flowType: 'EXPENSE',
   transactedAt: 1,
   merchant: '  测试商户  ',
@@ -14,9 +14,9 @@ const validDraft: TransactionDraft = {
 }
 
 describe('normalizeTransactionDraft', () => {
-  it('normalizes money and text values', () => {
+  it('normalizes cents and text values', () => {
     expect(normalizeTransactionDraft(validDraft)).toMatchObject({
-      amount: 12.35,
+      amount: 1235,
       merchant: '测试商户',
       remark: '备注',
       sourceTag: '微信支付',

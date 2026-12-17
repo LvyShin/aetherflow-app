@@ -26,6 +26,7 @@ export interface ParsedBillRow {
   sourceRow: number
   transactedAt: number
   flowType: CategoryFlowType
+  /** 金额，单位：分 */
   amount: number
   merchant: string
   categoryId: string
@@ -51,7 +52,9 @@ export interface BillImportPreview {
   rows: ParsedBillRow[]
   issues: BillImportIssue[]
   skippedRows: number
+  /** 支出合计，单位：分 */
   totalExpense: number
+  /** 收入合计，单位：分 */
   totalIncome: number
   earliestAt: number | null
   latestAt: number | null

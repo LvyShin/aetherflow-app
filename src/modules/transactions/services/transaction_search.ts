@@ -1,3 +1,4 @@
+import { formatCentsPlain } from '../../../shared/utils/money'
 import type { TransactionView } from '../models/transaction'
 
 export function searchTransactions(
@@ -33,7 +34,7 @@ function buildSearchText(transaction: TransactionView): string {
     transaction.accountName,
     transaction.sourceTag,
     transaction.flowType === 'INCOME' ? '收入' : transaction.flowType === 'TRANSFER' ? '转账' : '支出',
-    transaction.amount.toFixed(2),
+    formatCentsPlain(transaction.amount),
     `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
     `${year}/${String(month).padStart(2, '0')}/${String(day).padStart(2, '0')}`,
     `${month}月${day}日`,

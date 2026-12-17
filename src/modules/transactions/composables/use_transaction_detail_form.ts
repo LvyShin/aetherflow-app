@@ -2,6 +2,7 @@ import { computed, reactive, ref, watch, type Ref } from 'vue'
 import type { AccountEntity } from '../../accounts/models/account'
 import type { CategoryEntity } from '../../categories/models/category'
 import { getChildCategories, getPrimaryCategories } from '../../categories/utils/category_tree'
+import { centsToYuan, normalizeCents, yuanToCents } from '../../../shared/utils/money'
 import type { TransactionDraft, TransactionView } from '../models/transaction'
 
 export type DetailEditingField = 'amount' | 'merchant' | 'category' | 'account' | null
@@ -14,6 +15,7 @@ interface DetailFormOptions {
 
 export function useTransactionDetailForm(options: DetailFormOptions) {
   const editingField = ref<DetailEditingField>(null)
+  const amountYuan = ref(0)
   const draft = reactive<TransactionDraft>({
     accountId: '',
     categoryId: '',
@@ -44,6 +46,7 @@ export function useTransactionDetailForm(options: DetailFormOptions) {
     () => options.transaction.value,
     (transaction) => {
       Object.assign(draft, toDraft(transaction))
+      amountYuan.value = centsToYuan(transaction.amount)
       editingField.value = null
     },
     { immediate: true },
@@ -56,9 +59,15 @@ export function useTransactionDetailForm(options: DetailFormOptions) {
 
   function buildDraft(): TransactionDraft {
     const account = options.accounts.value.find((candidate) => candidate.id === draft.accountId)
+    // 金额编辑框绑定的是元；其它字段编辑时仍使用草稿中的分。
+    const amount =
+      editingField.value === 'amount'
+        ? Math.max(1, normalizeCents(yuanToCents(amountYuan.value)))
+        : Math.max(1, normalizeCents(Number(draft.amount)))
+    draft.amount = amount
     return {
       ...draft,
-      amount: Math.max(0.01, Math.round(Number(draft.amount) * 100) / 100),
+      amount,
       sourceTag: account?.name ?? draft.sourceTag,
     }
   }
@@ -66,6 +75,7 @@ export function useTransactionDetailForm(options: DetailFormOptions) {
   return {
     editingField,
     draft,
+    amountYuan,
     primaryCategories,
     subcategories,
     selectedPrimaryId,

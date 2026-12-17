@@ -19,8 +19,8 @@ describe('BillImportParser', () => {
 
     expect(preview.channel).toBe('WECHAT')
     expect(preview.rows).toHaveLength(2)
-    expect(preview.totalExpense).toBe(8)
-    expect(preview.totalIncome).toBe(4000)
+    expect(preview.totalExpense).toBe(800)
+    expect(preview.totalIncome).toBe(400000)
     expect(preview.issues).toHaveLength(0)
   })
 
@@ -39,7 +39,7 @@ describe('BillImportParser', () => {
     expect(preview.channel).toBe('ALIPAY')
     expect(preview.rows[0]).toMatchObject({
       merchant: '淘宝购物',
-      amount: 14.52,
+      amount: 1452,
       categoryName: '购物',
       accountId: 'account:alipay',
     })

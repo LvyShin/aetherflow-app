@@ -29,9 +29,9 @@ export function calculateTransactionTotals(
   }
 
   return {
-    expense: roundMoney(expense),
-    income: roundMoney(income),
-    balance: roundMoney(income - expense),
+    expense,
+    income,
+    balance: income - expense,
   }
 }
 
@@ -77,8 +77,8 @@ function buildGroup(
   return {
     dateKey,
     dateLabel: formatDateLabel(date, today),
-    expense: roundMoney(expense),
-    income: roundMoney(income),
+    expense,
+    income,
     items,
   }
 }
@@ -89,8 +89,4 @@ function formatDateLabel(date: Date, today: Date): string {
   if (isSameDay(date, today)) return `今天 · ${dateText}`
   if (isSameDay(date, yesterday)) return `昨天 · ${dateText}`
   return `${dateText} · 星期${'日一二三四五六'[date.getDay()]}`
-}
-
-function roundMoney(amount: number): number {
-  return Math.round((amount + Number.EPSILON) * 100) / 100
 }

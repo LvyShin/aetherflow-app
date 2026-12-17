@@ -1,7 +1,8 @@
+import { normalizeCents } from '../../../shared/utils/money'
 import type { TransactionDraft } from '../models/transaction'
 
 export function normalizeTransactionDraft(draft: TransactionDraft): TransactionDraft {
-  const amount = roundMoney(Number(draft.amount))
+  const amount = normalizeCents(Number(draft.amount))
   if (!Number.isFinite(amount) || amount <= 0) throw new Error('金额必须大于 0')
   if (!draft.categoryId) throw new Error('请选择记账分类')
   if (!draft.accountId) throw new Error('请选择支付账户')
@@ -15,8 +16,4 @@ export function normalizeTransactionDraft(draft: TransactionDraft): TransactionD
     sourceTag: draft.sourceTag.trim() || '手动记账',
     vehicleId: draft.vehicleId ?? null,
   }
-}
-
-function roundMoney(amount: number): number {
-  return Math.round((amount + Number.EPSILON) * 100) / 100
 }

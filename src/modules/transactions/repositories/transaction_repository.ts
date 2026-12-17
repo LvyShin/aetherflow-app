@@ -16,4 +16,7 @@ export interface TransactionRepository {
   updateTransaction(id: string, draft: TransactionDraft): Promise<void>
   deleteTransaction(id: string): Promise<void>
   deleteTransactions(ids: string[]): Promise<number>
+  exportSnapshot(): Promise<Uint8Array>
+  restoreSnapshot(snapshot: Uint8Array): Promise<void>
+  exportLedgerJson(): Promise<string>
 }

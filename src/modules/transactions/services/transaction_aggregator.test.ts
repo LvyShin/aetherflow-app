@@ -7,7 +7,7 @@ function transaction(overrides: Partial<TransactionView>): TransactionView {
     id: 'transaction-1',
     accountId: 'account:alipay',
     categoryId: 'category:expense:food:0',
-    amount: 12.5,
+    amount: 1250,
     flowType: 'EXPENSE',
     transactedAt: new Date(2026, 9, 20, 12, 0).getTime(),
     merchant: '测试商户',
@@ -33,18 +33,18 @@ function transaction(overrides: Partial<TransactionView>): TransactionView {
 describe('transaction aggregator', () => {
   it('calculates expense, income and balance inside the requested range', () => {
     const rows = [
-      transaction({ id: 'expense', amount: 25.25 }),
-      transaction({ id: 'income', amount: 100, flowType: 'INCOME' }),
+      transaction({ id: 'expense', amount: 2525 }),
+      transaction({ id: 'income', amount: 10000, flowType: 'INCOME' }),
       transaction({
         id: 'outside',
-        amount: 999,
+        amount: 99900,
         transactedAt: new Date(2026, 8, 30, 23, 59).getTime(),
       }),
     ]
 
     expect(
       calculateTransactionTotals(rows, new Date(2026, 9, 1), new Date(2026, 10, 1)),
-    ).toEqual({ expense: 25.25, income: 100, balance: 74.75 })
+    ).toEqual({ expense: 2525, income: 10000, balance: 7475 })
   })
 
   it('groups and sorts transactions by natural day', () => {
@@ -53,12 +53,12 @@ describe('transaction aggregator', () => {
       transaction({
         id: 'older',
         transactedAt: new Date(2026, 9, 19, 8, 30).getTime(),
-        amount: 8,
+        amount: 800,
       }),
       transaction({
         id: 'older-income',
         transactedAt: new Date(2026, 9, 19, 9, 30).getTime(),
-        amount: 50,
+        amount: 5000,
         flowType: 'INCOME',
       }),
     ]
@@ -67,6 +67,6 @@ describe('transaction aggregator', () => {
 
     expect(groups.map((group) => group.dateKey)).toEqual(['2026-10-20', '2026-10-19'])
     expect(groups[0]?.dateLabel).toContain('今天')
-    expect(groups[1]).toMatchObject({ expense: 8, income: 50 })
+    expect(groups[1]).toMatchObject({ expense: 800, income: 5000 })
   })
 })

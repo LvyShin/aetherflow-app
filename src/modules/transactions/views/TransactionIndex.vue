@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
+import { formatCents } from '../../../shared/utils/money'
 import type { TransactionDraft, TransactionView } from '../models/transaction'
 import TransactionAccountFilter from '../components/home/TransactionAccountFilter.vue'
 import TransactionBalanceCard from '../components/home/TransactionBalanceCard.vue'
@@ -99,11 +100,8 @@ const listMonthTotals = computed(() => {
   }
 })
 
-function displayAmountRaw(amount: number): string {
-  return (Math.round(amount * 100) / 100).toLocaleString('zh-CN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })
+function displayAmountRaw(amountCents: number): string {
+  return formatCents(amountCents)
 }
 
 const visibleIds = computed(() => filteredTransactions.value.map((transaction) => transaction.id))
@@ -226,13 +224,9 @@ function addYesterdayMissing(): void {
 }
 
 function sumAmounts(flowType: 'EXPENSE' | 'INCOME'): number {
-  return (
-    Math.round(
-      yesterdayTransactions.value
-        .filter((transaction) => transaction.flowType === flowType)
-        .reduce((total, transaction) => total + transaction.amount, 0) * 100,
-    ) / 100
-  )
+  return yesterdayTransactions.value
+    .filter((transaction) => transaction.flowType === flowType)
+    .reduce((total, transaction) => total + transaction.amount, 0)
 }
 </script>
 

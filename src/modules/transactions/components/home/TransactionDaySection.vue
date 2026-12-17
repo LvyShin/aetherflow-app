@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatCentsPlain } from '../../../../shared/utils/money'
 import type { TransactionGroup, TransactionView } from '../../models/transaction'
 import TransactionListItem from './TransactionListItem.vue'
 
@@ -18,9 +19,9 @@ const emit = defineEmits<{ select: [transaction: TransactionView] }>()
     <header class="day-header">
       <strong>{{ group.dateLabel }}</strong>
       <span>
-        支 {{ privacyMode ? '****' : `¥${group.expense.toFixed(2)}` }}
+        支 {{ privacyMode ? '****' : `¥${formatCentsPlain(group.expense)}` }}
         <template v-if="group.income > 0">
-          · 收 {{ privacyMode ? '****' : `¥${group.income.toFixed(2)}` }}
+          · 收 {{ privacyMode ? '****' : `¥${formatCentsPlain(group.income)}` }}
         </template>
       </span>
     </header>

@@ -2,6 +2,7 @@ import { computed, reactive, ref, watch, type Ref } from 'vue'
 import type { AccountEntity } from '../../accounts/models/account'
 import type { CategoryEntity, CategoryFlowType } from '../../categories/models/category'
 import { getChildCategories, getPrimaryCategories } from '../../categories/utils/category_tree'
+import { formatCentsPlain, yuanToCents } from '../../../shared/utils/money'
 import type { TransactionDraft, TransactionView } from '../models/transaction'
 import { appendAmountKey } from '../services/amount_input'
 
@@ -62,7 +63,7 @@ export function useTransactionForm(options: TransactionFormOptions) {
       form.transactedAt = transaction.transactedAt
       form.merchant = transaction.merchant
       form.remark = transaction.remark
-      amountText.value = transaction.amount.toFixed(2)
+      amountText.value = formatCentsPlain(transaction.amount)
       return
     }
 
@@ -96,7 +97,7 @@ export function useTransactionForm(options: TransactionFormOptions) {
 
   function buildDraft(): TransactionDraft | null {
     validationError.value = ''
-    const amount = Number(amountText.value)
+    const amount = yuanToCents(amountText.value)
     const categoryId = form.subcategoryId || form.primaryCategoryId
     if (!Number.isFinite(amount) || amount <= 0) {
       validationError.value = '请输入大于 0 的金额'
@@ -115,7 +116,7 @@ export function useTransactionForm(options: TransactionFormOptions) {
     return {
       accountId: form.accountId,
       categoryId,
-      amount: Math.round(amount * 100) / 100,
+      amount,
       flowType: form.flowType,
       transactedAt: form.transactedAt,
       merchant: form.merchant,

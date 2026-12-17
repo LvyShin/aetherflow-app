@@ -3,7 +3,7 @@ export const TRANSACTION_SCHEMA_SQL = `
     id TEXT PRIMARY KEY,
     account_id TEXT NOT NULL,
     category_id TEXT NOT NULL,
-    amount REAL NOT NULL,
+    amount INTEGER NOT NULL,
     flow_type TEXT NOT NULL,
     transacted_at INTEGER NOT NULL,
     merchant TEXT,

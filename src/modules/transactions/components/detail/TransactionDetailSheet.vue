@@ -4,6 +4,7 @@ import type { AccountEntity } from '../../../accounts/models/account'
 import type { CategoryEntity } from '../../../categories/models/category'
 import BaseSheet from '../../../../shared/components/BaseSheet.vue'
 import AppIcon from '../../../../shared/components/AppIcon.vue'
+import { formatCentsPlain } from '../../../../shared/utils/money'
 import type { TransactionDraft, TransactionView } from '../../models/transaction'
 import { useTransactionDetailForm } from '../../composables/use_transaction_detail_form'
 import TransactionCategoryEditor from './TransactionCategoryEditor.vue'
@@ -27,6 +28,7 @@ const emit = defineEmits<{
 const {
   editingField,
   draft,
+  amountYuan,
   primaryCategories,
   subcategories,
   selectedPrimaryId,
@@ -41,8 +43,9 @@ const {
 })
 
 function saveChanges(): void {
+  const draftPayload = buildDraft()
   editingField.value = null
-  emit('save', buildDraft())
+  emit('save', draftPayload)
 }
 
 function requestDelete(): void {
@@ -88,7 +91,7 @@ function requestDelete(): void {
 
       <button class="amount-display" type="button" @click="editingField = 'amount'">
         <span :class="{ income: transaction.flowType === 'INCOME' }">
-          {{ sign }}¥{{ transaction.amount.toFixed(2) }}
+          {{ sign }}¥{{ formatCentsPlain(transaction.amount) }}
         </span>
         <AppIcon name="pencil" :size="16" />
       </button>
@@ -98,7 +101,7 @@ function requestDelete(): void {
           金额
           <span class="money-input">
             <span>¥</span>
-            <input v-model.number="draft.amount" inputmode="decimal" min="0.01" step="0.01" type="number" />
+            <input v-model.number="amountYuan" inputmode="decimal" min="0.01" step="0.01" type="number" />
           </span>
         </label>
       </div>

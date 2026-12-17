@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatCentsPlain } from '../../../../shared/utils/money'
+
 defineProps<{
   resultCount: number
   expense: number
@@ -10,8 +12,8 @@ defineProps<{
 <template>
   <section class="search-summary">
     <div><span>搜索结果</span><strong>{{ resultCount }} 笔</strong></div>
-    <div><span>支出合计</span><strong>-¥{{ privacyMode ? '****' : expense.toFixed(2) }}</strong></div>
-    <div><span>收入合计</span><strong class="income">+¥{{ privacyMode ? '****' : income.toFixed(2) }}</strong></div>
+    <div><span>支出合计</span><strong>-¥{{ privacyMode ? '****' : formatCentsPlain(expense) }}</strong></div>
+    <div><span>收入合计</span><strong class="income">+¥{{ privacyMode ? '****' : formatCentsPlain(income) }}</strong></div>
   </section>
 </template>
 

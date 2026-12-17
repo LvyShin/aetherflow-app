@@ -37,5 +37,5 @@ export class BillImportParser {
 }
 
 function sum(rows: BillImportPreview['rows']): number {
-  return Math.round(rows.reduce((total, row) => total + row.amount, 0) * 100) / 100
+  return rows.reduce((total, row) => total + row.amount, 0)
 }

@@ -20,7 +20,7 @@ describe('mapBillRows', () => {
     expect(result.skippedRows).toBe(1)
     expect(result.rows).toHaveLength(2)
     expect(result.rows[0]).toMatchObject({
-      amount: 2,
+      amount: 200,
       flowType: 'EXPENSE',
       merchant: '好鲜生',
       categoryName: '餐饮',
@@ -28,7 +28,7 @@ describe('mapBillRows', () => {
       rawTransactionId: 'wx-001',
     })
     expect(result.rows[1]).toMatchObject({
-      amount: 4922.43,
+      amount: 492243,
       flowType: 'INCOME',
       categoryName: '薪资',
       accountId: 'account:bank',
@@ -64,6 +64,6 @@ describe('mapBillRows', () => {
 
     expect(result.rows).toHaveLength(1)
     expect(result.skippedRows).toBe(1)
-    expect(result.rows[0]).toMatchObject({ flowType: 'INCOME', amount: 50 })
+    expect(result.rows[0]).toMatchObject({ flowType: 'INCOME', amount: 5000 })
   })
 })

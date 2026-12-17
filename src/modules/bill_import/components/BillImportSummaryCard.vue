@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { formatCentsPlain } from '../../../shared/utils/money'
 import type { BillImportPreview } from '../models/bill_import'
 import { toBillDateTime } from '../utils/datetime'
 
@@ -28,8 +29,8 @@ const dateRange = computed(() => {
     <div class="totals-grid">
       <div><span>可导入</span><strong>{{ importableCount }} 笔</strong></div>
       <div><span>重复跳过</span><strong>{{ duplicateCount }} 笔</strong></div>
-      <div><span>支出合计</span><strong>¥{{ preview.totalExpense.toFixed(2) }}</strong></div>
-      <div><span>收入合计</span><strong class="income">¥{{ preview.totalIncome.toFixed(2) }}</strong></div>
+      <div><span>支出合计</span><strong>¥{{ formatCentsPlain(preview.totalExpense) }}</strong></div>
+      <div><span>收入合计</span><strong class="income">¥{{ formatCentsPlain(preview.totalIncome) }}</strong></div>
     </div>
     <p>
       {{ dateRange }} · 有效 {{ preview.rows.length }} 笔，过滤 {{ preview.skippedRows }} 笔，

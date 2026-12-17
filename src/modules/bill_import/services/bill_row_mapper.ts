@@ -6,6 +6,7 @@ import type {
   BillHeaderDetection,
   ParsedBillRow,
 } from '../models/bill_import'
+import { formatCentsPlain } from '../../../shared/utils/money'
 import { parseBillAmount } from '../utils/amount'
 import { parseBillTimestamp } from '../utils/datetime'
 import { createBillFingerprint } from './fingerprint'
@@ -64,7 +65,7 @@ export async function mapBillRows(
       detection.channel,
       rawTransactionId || 'no-transaction-id',
       transactedAt,
-      amount.toFixed(2),
+      formatCentsPlain(amount),
       flowType,
       merchant,
     ])

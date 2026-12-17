@@ -8,6 +8,7 @@ import type {
   TransactionView,
 } from '../models/transaction'
 import { SqliteTransactionRepository } from '../repositories/sqlite_transaction_repository'
+import { formatCents } from '../../../shared/utils/money'
 import {
   calculateTransactionTotals,
   groupTransactionsByDay,
@@ -108,12 +109,46 @@ export const useTransactionStore = defineStore('transactions', () => {
     privacyMode.value = !privacyMode.value
   }
 
-  function displayAmount(amount: number): string {
+  function displayAmount(amountCents: number): string {
     if (privacyMode.value) return '****'
-    return amount.toLocaleString('zh-CN', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })
+    return formatCents(amountCents)
+  }
+
+  async function exportBackup(): Promise<Uint8Array> {
+    await ensureReady()
+    return repository.exportSnapshot()
+  }
+
+  async function restoreBackup(snapshot: Uint8Array): Promise<void> {
+    loading.value = true
+    error.value = ''
+    try {
+      await repository.restoreSnapshot(snapshot)
+      initialized = true
+      const [loadedTransactions, loadedAccounts, loadedCategories] = await Promise.all([
+        repository.listTransactions(),
+        repository.listAccounts(),
+        repository.listCategories(),
+      ])
+      transactions.value = loadedTransactions
+      accounts.value = loadedAccounts
+      categories.value = loadedCategories
+    } catch (reason) {
+      error.value = reason instanceof Error ? reason.message : '备份恢复失败'
+      throw reason instanceof Error ? reason : new Error(error.value)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function exportLedgerJson(): Promise<string> {
+    await ensureReady()
+    return repository.exportLedgerJson()
+  }
+
+  async function ensureReady(): Promise<void> {
+    if (!initialized) await initialize()
+    if (!initialized) throw new Error(error.value || '本地账本尚未就绪')
   }
 
   return {
@@ -137,5 +172,8 @@ export const useTransactionStore = defineStore('transactions', () => {
     setAccountFilter,
     togglePrivacy,
     displayAmount,
+    exportBackup,
+    restoreBackup,
+    exportLedgerJson,
   }
 })

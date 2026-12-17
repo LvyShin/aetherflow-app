@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatCentsPlain } from '../../../shared/utils/money'
 import type { BillImportRowView } from '../models/bill_import'
 import { toBillDateTime } from '../utils/datetime'
 
@@ -19,7 +20,7 @@ defineProps<{ rows: BillImportRowView[] }>()
           <small>{{ row.categoryName }}<template v-if="row.subcategoryName"> · {{ row.subcategoryName }}</template> · {{ row.accountName }}</small>
         </div>
         <div class="row-side">
-          <strong :class="{ income: row.flowType === 'INCOME' }">{{ row.flowType === 'INCOME' ? '+' : '-' }}¥{{ row.amount.toFixed(2) }}</strong>
+          <strong :class="{ income: row.flowType === 'INCOME' }">{{ row.flowType === 'INCOME' ? '+' : '-' }}¥{{ formatCentsPlain(row.amount) }}</strong>
           <small>{{ toBillDateTime(row.transactedAt).slice(0, 10) }}</small>
         </div>
         <span v-if="row.duplicate" class="duplicate-label">已存在</span>

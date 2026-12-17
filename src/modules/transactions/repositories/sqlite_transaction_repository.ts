@@ -1,5 +1,6 @@
 import { IndexedDbSnapshotStore } from '../../../database/persistence/indexed_db_snapshot_store'
 import { SqliteDatabase } from '../../../database/sqlite/sqlite_database'
+import { yuanToCents } from '../../../shared/utils/money'
 import { ACCOUNT_SCHEMA_SQL } from '../../accounts/database/schema'
 import type { AccountEntity } from '../../accounts/models/account'
 import { CATEGORY_SCHEMA_SQL } from '../../categories/database/schema'
@@ -68,7 +69,10 @@ export class SqliteTransactionRepository implements TransactionRepository {
     new TransactionSeedService(this.database).seed()
     const cleanedLegacyDemo = this.cleanupLegacyDemoTransactions()
     const reclassifiedImports = this.reclassifyImportedTransactions()
-    if (!snapshot || cleanedLegacyDemo || reclassifiedImports) await this.persist()
+    const migratedAmountCents = this.migrateAmountsToCents()
+    if (!snapshot || cleanedLegacyDemo || reclassifiedImports || migratedAmountCents) {
+      await this.persist()
+    }
   }
 
   async listAccounts(): Promise<AccountEntity[]> {
@@ -259,6 +263,49 @@ export class SqliteTransactionRepository implements TransactionRepository {
     return before
   }
 
+  async exportSnapshot(): Promise<Uint8Array> {
+    return this.getDatabase().export()
+  }
+
+  async restoreSnapshot(snapshot: Uint8Array): Promise<void> {
+    if (!(snapshot instanceof Uint8Array) || snapshot.byteLength === 0) {
+      throw new Error('备份文件无效或为空')
+    }
+    await this.snapshotStore.save(snapshot)
+    this.database = null
+    await this.initialize()
+  }
+
+  async exportLedgerJson(): Promise<string> {
+    const accounts = await this.listAccounts()
+    const categories = await this.listCategories()
+    const transactions = await this.listTransactions()
+    const settings = this.getDatabase().query<{
+      setting_key: string
+      setting_value: string
+      updated_at: number
+    }>(`SELECT setting_key, setting_value, updated_at FROM user_settings ORDER BY setting_key`)
+
+    return JSON.stringify(
+      {
+        format: 'aetherflow-ledger',
+        version: 1,
+        amountUnit: 'cents',
+        exportedAt: new Date().toISOString(),
+        accounts,
+        categories,
+        transactions,
+        settings: settings.map((row) => ({
+          key: row.setting_key,
+          value: row.setting_value,
+          updatedAt: row.updated_at,
+        })),
+      },
+      null,
+      2,
+    )
+  }
+
   private getDatabase(): SqliteDatabase {
     if (!this.database) throw new Error('SQLite 数据库尚未初始化')
     return this.database
@@ -291,6 +338,29 @@ export class SqliteTransactionRepository implements TransactionRepository {
       `INSERT INTO user_settings (setting_key, setting_value, updated_at)
        VALUES ('legacy_demo_cleanup_v1', 'true', ?)`,
       [Date.now()],
+    )
+    return true
+  }
+
+  private migrateAmountsToCents(): boolean {
+    const completed = this.getDatabase().scalar<number>(
+      `SELECT COUNT(*) AS value FROM user_settings
+       WHERE setting_key = 'amount_cents_v1'`,
+    )
+    if (completed) return false
+
+    const rows = this.getDatabase().query<{ id: string; amount: number }>(
+      `SELECT id, amount FROM transactions`,
+    )
+    const now = Date.now()
+    for (const row of rows) {
+      const cents = yuanToCents(row.amount)
+      this.getDatabase().run(`UPDATE transactions SET amount = ? WHERE id = ?`, [cents, row.id])
+    }
+    this.getDatabase().run(
+      `INSERT INTO user_settings (setting_key, setting_value, updated_at)
+       VALUES ('amount_cents_v1', 'true', ?)`,
+      [now],
     )
     return true
   }

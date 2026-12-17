@@ -6,6 +6,7 @@ export interface TransactionEntity {
   id: string
   accountId: string
   categoryId: string
+  /** 金额，单位：分 */
   amount: number
   flowType: FlowType
   transactedAt: number
@@ -33,6 +34,7 @@ export interface TransactionView extends TransactionEntity {
 export interface TransactionDraft {
   accountId: string
   categoryId: string
+  /** 金额，单位：分 */
   amount: number
   flowType: CategoryFlowType
   transactedAt: number
@@ -46,15 +48,20 @@ export interface TransactionDraft {
 }
 
 export interface TransactionTotals {
+  /** 支出合计，单位：分 */
   expense: number
+  /** 收入合计，单位：分 */
   income: number
+  /** 结余，单位：分 */
   balance: number
 }
 
 export interface TransactionGroup {
   dateKey: string
   dateLabel: string
+  /** 当日支出合计，单位：分 */
   expense: number
+  /** 当日收入合计，单位：分 */
   income: number
   items: TransactionView[]
 }

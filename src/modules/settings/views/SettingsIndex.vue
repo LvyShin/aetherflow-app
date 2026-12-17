@@ -3,7 +3,7 @@
     <section class="settings-intro">
       <span class="eyebrow">数据与配置</span>
       <h2>让账本更贴合你的使用方式</h2>
-      <p>当前先开放账单导入，其余设置模块将按里程碑继续接入。</p>
+      <p>当前开放账单导入与本地备份恢复，其余设置模块将按里程碑继续接入。</p>
     </section>
 
     <section class="settings-list">
@@ -12,6 +12,14 @@
         <span>
           <strong>导入数据</strong>
           <small>导入微信、支付宝官方账单</small>
+        </span>
+        <b>›</b>
+      </RouterLink>
+      <RouterLink class="settings-item" to="/settings/backup">
+        <span class="item-icon">⇪</span>
+        <span>
+          <strong>备份与恢复</strong>
+          <small>导出完整备份或流水 JSON，并可一键恢复</small>
         </span>
         <b>›</b>
       </RouterLink>

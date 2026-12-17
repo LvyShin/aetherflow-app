@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { backupRoute } from './modules/backup'
 import { billImportRoute } from './modules/bill_import'
 import { reportsRoute } from './modules/reports'
 import { settingsRoute } from './modules/settings'
@@ -15,6 +16,7 @@ export const router = createRouter({
     vehicleRoute,
     settingsRoute,
     billImportRoute,
+    backupRoute,
     { path: '/:pathMatch(.*)*', redirect: '/transactions' },
   ],
   scrollBehavior: () => ({ top: 0 }),
