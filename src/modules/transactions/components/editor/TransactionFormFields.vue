@@ -14,108 +14,126 @@ const dateTime = defineModel<string>('dateTime', { required: true })
 </script>
 
 <template>
-  <div class="editor-summary">
-    <div class="editor-fields">
-      <label>
-        <span>商户 / 备注</span>
-        <input v-model="merchant" maxlength="80" placeholder="例如：早餐、超市购物" />
-      </label>
-      <div class="editor-meta-row">
-        <label>
-          <span>账户</span>
-          <select v-model="accountId">
-            <option v-for="account in accounts" :key="account.id" :value="account.id">
-              {{ account.name }}
-            </option>
-          </select>
-        </label>
-        <label>
-          <span>时间</span>
-          <input v-model="dateTime" type="datetime-local" />
-        </label>
-      </div>
-      <label>
-        <span>补充备注</span>
-        <input v-model="remark" maxlength="120" placeholder="可选" />
-      </label>
+  <div class="amount-bar">
+    <div class="amount-meta">
+      <div class="category-line">{{ categoryLabel || '请选择分类' }}</div>
+      <input
+        v-model="merchant"
+        class="merchant-input"
+        maxlength="80"
+        placeholder="点击填写备注…"
+        type="text"
+      />
     </div>
-    <div class="amount-panel">
-      <span class="selected-category">{{ categoryLabel }}</span>
-      <strong>¥{{ amountText }}</strong>
-    </div>
+    <strong class="amount-value">{{ amountText }}</strong>
+  </div>
+
+  <div class="meta-row">
+    <label class="meta-field">
+      <span>账户</span>
+      <select v-model="accountId">
+        <option v-for="account in accounts" :key="account.id" :value="account.id">
+          {{ account.name }}
+        </option>
+      </select>
+    </label>
+    <label class="meta-field">
+      <span>时间</span>
+      <input v-model="dateTime" type="datetime-local" />
+    </label>
+    <label class="meta-field remark-field">
+      <span>补充</span>
+      <input v-model="remark" maxlength="120" placeholder="可选" type="text" />
+    </label>
   </div>
 </template>
 
 <style scoped>
-.editor-summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 124px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 17px;
-  background: var(--surface);
-}
-
-.editor-fields {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-  padding: 12px;
-}
-
-.editor-fields label {
-  display: grid;
-  gap: 5px;
-  color: var(--muted);
-  font-size: 0.63rem;
-  font-weight: 650;
-}
-
-.editor-meta-row {
-  display: grid;
-  grid-template-columns: 0.8fr 1.2fr;
-  gap: 6px;
-}
-
-input,
-select {
-  min-width: 0;
-  width: 100%;
-  padding: 8px 9px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  outline: none;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 0.72rem;
-}
-
-.amount-panel {
+.amount-bar {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
   justify-content: space-between;
-  padding: 14px 13px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
   background: var(--surface-soft);
 }
 
-.selected-category {
+.amount-meta {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.category-line {
   color: var(--muted);
-  font-size: 0.61rem;
+  font-size: 0.68rem;
   font-weight: 650;
 }
 
-.amount-panel strong {
-  max-width: 100%;
-  overflow: hidden;
-  font-size: 1.25rem;
-  letter-spacing: -0.04em;
-  text-overflow: ellipsis;
+.merchant-input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
 }
 
-@media (max-width: 360px) {
-  .editor-summary {
-    grid-template-columns: 1fr 108px;
+.amount-value {
+  flex: 0 0 auto;
+  max-width: 42%;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 1.55rem;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta-row {
+  display: grid;
+  grid-template-columns: 0.9fr 1.1fr 0.9fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.meta-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.58rem;
+  font-weight: 650;
+}
+
+.meta-field input,
+.meta-field select {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  outline: none;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.68rem;
+}
+
+@media (max-width: 380px) {
+  .meta-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .remark-field {
+    grid-column: 1 / -1;
   }
 }
 </style>

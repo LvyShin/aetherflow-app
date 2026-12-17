@@ -19,20 +19,20 @@ const emit = defineEmits<{ 'update:modelValue': [value: CategoryFlowType] }>()
 <style scoped>
 .flow-switch {
   display: flex;
-  padding: 3px;
-  border-radius: 11px;
+  padding: 2px;
+  border-radius: 12px;
   background: var(--surface-soft);
 }
 
 button {
-  min-width: 44px;
-  padding: 6px 9px;
+  min-width: 48px;
+  padding: 6px 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 750;
 }
 

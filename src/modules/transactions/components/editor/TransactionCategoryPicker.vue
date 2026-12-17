@@ -15,7 +15,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="category-grid">
+  <div class="category-grid" aria-label="一级分类">
     <button
       v-for="category in primaryCategories"
       :key="category.id"
@@ -29,12 +29,12 @@ const emit = defineEmits<{
     </button>
   </div>
 
-  <div v-if="subcategories.length" class="subcategory-strip">
+  <div v-if="subcategories.length" class="subcategory-strip" aria-label="二级分类">
     <button
       v-for="category in subcategories"
       :key="category.id"
-      :class="{ active: selectedSubcategoryId === category.id }"
       type="button"
+      :class="{ active: selectedSubcategoryId === category.id }"
       @click="emit('selectSubcategory', category)"
     >
       {{ category.name }}
@@ -45,14 +45,15 @@ const emit = defineEmits<{
 <style scoped>
 .category-grid {
   display: grid;
-  grid-auto-flow: column;
-  grid-template-rows: repeat(2, 65px);
-  grid-auto-columns: 57px;
-  gap: 8px 5px;
-  margin: 0 -18px;
-  padding: 2px 18px 10px;
-  overflow-x: auto;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px 6px;
+  max-height: 9rem;
+  margin: 0;
+  padding: 4px 2px 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
   scrollbar-width: none;
+  overscroll-behavior: contain;
 }
 
 .category-grid::-webkit-scrollbar,
@@ -62,65 +63,73 @@ const emit = defineEmits<{
 
 .category-option {
   display: grid;
-  align-content: center;
+  align-content: start;
   justify-items: center;
-  gap: 4px;
-  padding: 5px 2px;
+  gap: 5px;
+  min-width: 0;
+  padding: 2px 0;
   border: 0;
-  border-radius: 14px;
   background: transparent;
-  color: var(--muted-strong);
+  color: var(--muted);
   cursor: pointer;
 }
 
 .category-option > span {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 11px;
-  background: var(--surface);
-  font-size: 1.1rem;
+  width: 44px;
+  height: 44px;
+  border-radius: 16px;
+  background: var(--surface-soft);
+  font-size: 1.25rem;
+  transition: background 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
 }
 
 .category-option small {
-  font-size: 0.59rem;
-  font-weight: 650;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.category-option.active {
+  color: var(--primary);
 }
 
 .category-option.active > span {
   background: var(--primary);
-  box-shadow: 0 7px 18px rgba(56, 85, 224, 0.25);
+  color: white;
+  box-shadow: 0 8px 18px rgba(56, 85, 224, 0.28);
 }
 
 .category-option.active small {
-  color: var(--primary);
   font-weight: 800;
 }
 
 .subcategory-strip {
   display: flex;
   gap: 6px;
-  margin: 0 -18px 10px;
-  padding: 0 18px 2px;
+  margin: 2px 0 4px;
+  padding: 2px 0 6px;
   overflow-x: auto;
   scrollbar-width: none;
 }
 
 .subcategory-strip button {
   flex: 0 0 auto;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
+  padding: 6px 11px;
+  border: 0;
   border-radius: 999px;
-  background: var(--surface);
+  background: var(--surface-soft);
   color: var(--muted);
   cursor: pointer;
-  font-size: 0.62rem;
+  font-size: 0.68rem;
   font-weight: 700;
 }
 
 .subcategory-strip button.active {
-  border-color: color-mix(in srgb, var(--primary) 38%, var(--surface));
   background: var(--primary-soft);
   color: var(--primary);
 }

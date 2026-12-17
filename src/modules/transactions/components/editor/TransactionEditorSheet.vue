@@ -46,9 +46,23 @@ const flowModel = computed<CategoryFlowType>({
   set: setFlow,
 })
 
-const categoryLabel = computed(() =>
-  selectedPrimary.value ? `${selectedPrimary.value.icon} ${selectedPrimary.value.name}` : '',
-)
+const categoryLabel = computed(() => {
+  if (!selectedPrimary.value) return ''
+  const sub = subcategories.value.find((item) => item.id === form.subcategoryId)
+  return sub
+    ? `${selectedPrimary.value.name} · ${sub.name}`
+    : selectedPrimary.value.name
+})
+
+const headerDateLabel = computed(() => {
+  const date = new Date(localDateTime.value)
+  if (Number.isNaN(date.getTime())) return localDateTime.value
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  const hour = String(date.getHours()).padStart(2, '0')
+  const minute = String(date.getMinutes()).padStart(2, '0')
+  return `${date.getFullYear()}/${month}/${day} ${hour}:${minute}`
+})
 
 function submit(): void {
   const draft = buildDraft()
@@ -60,10 +74,12 @@ function submit(): void {
   <BaseSheet :open="open" label="记一笔" content-class="editor-sheet" @close="emit('close')">
     <header class="sheet-header">
       <TransactionFlowSwitch v-model="flowModel" />
-      <h2>{{ transaction ? '编辑流水' : '记一笔' }}</h2>
-      <button class="close-button" aria-label="关闭" @click="emit('close')">
-        <AppIcon name="close" />
-      </button>
+      <div class="header-right">
+        <span class="date-label">{{ headerDateLabel }}</span>
+        <button class="close-button" aria-label="关闭" type="button" @click="emit('close')">
+          <AppIcon name="close" />
+        </button>
+      </div>
     </header>
 
     <TransactionCategoryPicker
@@ -97,39 +113,53 @@ function submit(): void {
 
 <style scoped>
 .sheet-header {
-  position: sticky;
-  z-index: 2;
-  top: -16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: -16px -18px 13px;
-  padding: 16px 18px 7px;
-  background: var(--bg);
+  gap: 10px;
+  margin-bottom: 10px;
 }
 
-.sheet-header h2 {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 800;
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.date-label {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .close-button {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border: 0;
   border-radius: 50%;
-  background: var(--surface);
+  background: var(--surface-soft);
   color: var(--muted-strong);
   cursor: pointer;
 }
 
 .form-error {
-  margin: 8px 0;
+  margin: 8px 0 0;
   color: var(--danger);
   font-size: 0.72rem;
   font-weight: 650;
+}
+</style>
+
+<style>
+.base-sheet.editor-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(92vh, 760px);
+  padding-top: 14px;
+  overflow: hidden;
+  background: var(--surface);
 }
 </style>
