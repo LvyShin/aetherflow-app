@@ -5,17 +5,24 @@ import AppHeader from './shared/components/AppHeader.vue'
 import AppToast from './shared/components/AppToast.vue'
 import BottomNavigation from './shared/components/BottomNavigation.vue'
 import { useAppToast } from './shared/composables/use_app_toast'
+import AiChatSheet from './modules/ai/components/AiChatSheet.vue'
+import FloatingAiFab from './modules/ai/components/FloatingAiFab.vue'
+import { useSettingsStore } from './modules/settings/stores/use_settings_store'
 import TransactionEditorSheet from './modules/transactions/components/editor/TransactionEditorSheet.vue'
 import { useTransactionEditorStore } from './modules/transactions/stores/use_transaction_editor_store'
 import { useTransactionStore } from './modules/transactions/stores/use_transaction_store'
 
 const transactionStore = useTransactionStore()
+const settingsStore = useSettingsStore()
 const editorStore = useTransactionEditorStore()
 const { accounts, categories } = storeToRefs(transactionStore)
 const { open, transaction, saving } = storeToRefs(editorStore)
 const toast = useAppToast()
 
-onMounted(() => transactionStore.initialize())
+onMounted(() => {
+  void transactionStore.initialize()
+  void settingsStore.initialize()
+})
 
 async function saveTransaction(draft: Parameters<typeof editorStore.save>[0]): Promise<void> {
   try {
@@ -42,6 +49,8 @@ async function saveTransaction(draft: Parameters<typeof editorStore.save>[0]): P
       @close="editorStore.close"
       @save="saveTransaction"
     />
+    <FloatingAiFab />
+    <AiChatSheet />
     <AppToast :message="toast.message.value" />
   </div>
 </template>

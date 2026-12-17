@@ -21,12 +21,14 @@ import {
   selectTransactionsForDay,
 } from '../services/transaction_date'
 import { groupTransactionsByDay } from '../services/transaction_aggregator'
+import { useSettingsStore } from '../../settings/stores/use_settings_store'
 import { useTransactionEditorStore } from '../stores/use_transaction_editor_store'
 import { useTransactionDetailStore } from '../stores/use_transaction_detail_store'
 import { useTransactionSelectionStore } from '../stores/use_transaction_selection_store'
 import { useTransactionStore } from '../stores/use_transaction_store'
 
 const store = useTransactionStore()
+const settingsStore = useSettingsStore()
 const editorStore = useTransactionEditorStore()
 const detailStore = useTransactionDetailStore()
 const selectionStore = useTransactionSelectionStore()
@@ -43,6 +45,7 @@ const {
   loading,
   error,
 } = storeToRefs(store)
+const { monthlyBudgetYuan, budget } = storeToRefs(settingsStore)
 const {
   selectedTransaction,
   saving: savingDetail,
@@ -116,6 +119,38 @@ const yesterdayTotals = computed(() => ({
   income: sumAmounts('INCOME'),
 }))
 
+const budgetProgress = computed(() => {
+  const budgetCents = budget.value.monthlyBudgetCents
+  if (budgetCents == null || budgetCents <= 0) return null
+  const used = monthTotals.value.expense
+  const ratio = Math.min(used / budgetCents, 1)
+  return {
+    label:
+      monthlyBudgetYuan.value == null
+        ? ''
+        : `本月预算 ¥${monthlyBudgetYuan.value.toFixed(0)} · 已用 ${((used / budgetCents) * 100).toFixed(0)}%`,
+    ratio,
+    over: used > budgetCents,
+  }
+})
+
+async function openBudgetEditor(): Promise<void> {
+  const current = monthlyBudgetYuan.value?.toFixed(2) ?? '6500.00'
+  const input = window.prompt('设置月度消费预算（元）', current)
+  if (input == null) return
+  const trimmed = input.trim()
+  if (!trimmed) {
+    await settingsStore.setMonthlyBudgetYuan(null)
+    return
+  }
+  const yuan = Number(trimmed)
+  if (!Number.isFinite(yuan) || yuan <= 0) {
+    window.alert('请输入有效金额')
+    return
+  }
+  await settingsStore.setMonthlyBudgetYuan(yuan)
+}
+
 function updateVisibleMonth(): void {
   const container = scrollContainer
   if (!container) return
@@ -140,6 +175,7 @@ function registerScrollListener(): void {
 }
 
 onMounted(() => {
+  void settingsStore.initialize()
   registerScrollListener()
   window.addEventListener('aetherflow:open-yesterday-review', handleOpenYesterdayReview as EventListener)
   nextTick(() => updateVisibleMonth())
@@ -250,6 +286,17 @@ function sumAmounts(flowType: 'EXPENSE' | 'INCOME'): number {
       @toggle-privacy="store.togglePrivacy"
     />
 
+    <button class="budget-strip" type="button" @click="openBudgetEditor">
+      <template v-if="budgetProgress">
+        <span>{{ budgetProgress.label }}</span>
+        <i :class="{ over: budgetProgress.over }" :style="{ width: `${budgetProgress.ratio * 100}%` }" />
+      </template>
+      <template v-else>
+        <span>设置预算，合理规划支出</span>
+        <em>去设置</em>
+      </template>
+    </button>
+
     <TransactionAccountFilter v-model="accountFilter" :accounts="accounts" />
 
     <p v-if="error || detailError || selectionError" class="form-error">
@@ -344,6 +391,42 @@ function sumAmounts(flowType: 'EXPENSE' | 'INCOME'): number {
   color: var(--danger);
   font-size: 0.72rem;
   font-weight: 650;
+}
+
+.budget-strip {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  overflow: hidden;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--muted-strong);
+  text-align: left;
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.budget-strip em {
+  color: var(--primary);
+  font-style: normal;
+}
+
+.budget-strip i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--primary);
+}
+
+.budget-strip i.over {
+  background: var(--danger);
 }
 
 @keyframes spin {

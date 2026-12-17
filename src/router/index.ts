@@ -4,6 +4,11 @@ import { billImportRoute } from './modules/bill_import'
 import { categoriesRoute } from './modules/categories'
 import { reportsRoute } from './modules/reports'
 import { settingsRoute } from './modules/settings'
+import {
+  autoAccountingRoute,
+  featuresRoute,
+  notificationsRoute,
+} from './modules/settings_extra'
 import { transactionSearchRoute, transactionsRoute } from './modules/transactions'
 import { vehicleRoute } from './modules/vehicle'
 
@@ -19,6 +24,9 @@ export const router = createRouter({
     billImportRoute,
     backupRoute,
     categoriesRoute,
+    autoAccountingRoute,
+    notificationsRoute,
+    featuresRoute,
     { path: '/:pathMatch(.*)*', redirect: '/transactions' },
   ],
   scrollBehavior: () => ({ top: 0 }),
