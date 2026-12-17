@@ -2,28 +2,36 @@
 import { formatCents } from '../../../shared/utils/money'
 import type { MaintenanceLogEntity } from '../models/vehicle'
 
-defineProps<{
+const props = defineProps<{
   recentLabel: string
   logs: MaintenanceLogEntity[]
+  isGlobalScope: boolean
+  vehicleNames: Record<string, string>
 }>()
 
 const emit = defineEmits<{
   add: []
   select: [log: MaintenanceLogEntity]
 }>()
+
+function vehicleLabel(vehicleId: string): string {
+  return props.vehicleNames[vehicleId] ?? '未知载具'
+}
 </script>
 
 <template>
   <div class="maint-panel">
     <section class="health-card">
       <div>
-        <strong>车辆健康与维保履历</strong>
+        <strong>{{ isGlobalScope ? '全部载具维保履历' : '车辆健康与维保履历' }}</strong>
         <small>{{ recentLabel }}</small>
       </div>
-      <button type="button" @click="emit('add')">+ 记维保</button>
+      <button v-if="!isGlobalScope" type="button" @click="emit('add')">+ 记维保</button>
     </section>
 
-    <div v-if="logs.length === 0" class="empty">还没有维保记录，点击上方按钮添加。</div>
+    <div v-if="logs.length === 0" class="empty">
+      {{ isGlobalScope ? '暂无维保记录' : '还没有维保记录，点击上方按钮添加。' }}
+    </div>
 
     <button
       v-for="log in logs"
@@ -38,6 +46,7 @@ const emit = defineEmits<{
           <strong>{{ log.serviceDate }}</strong>
           <span>{{ log.mileage.toLocaleString('zh-CN') }} 公里</span>
         </header>
+        <p v-if="isGlobalScope" class="shop">{{ vehicleLabel(log.vehicleId) }}</p>
         <p class="shop">{{ log.serviceShop }}</p>
         <p class="items">{{ log.itemsSummary }}</p>
         <footer>

@@ -4,6 +4,8 @@ import { VEHICLE_TYPE_LABELS } from '../constants/default_vehicles'
 
 defineProps<{
   vehicle: VehicleEntity | null
+  isGlobalScope: boolean
+  vehicleCount: number
   subView: VehicleSubView
   pickerOpen: boolean
 }>()
@@ -19,16 +21,24 @@ const emit = defineEmits<{
 <template>
   <section class="header-card">
     <div class="identity">
-      <div class="avatar">🚘</div>
+      <div class="avatar">{{ isGlobalScope ? '📊' : '🚘' }}</div>
       <div>
         <div class="name-row">
-          <button class="name-btn" type="button" @click="emit('edit')">
-            <strong>{{ vehicle?.name ?? '暂无载具' }}</strong>
+          <button
+            class="name-btn"
+            type="button"
+            :disabled="isGlobalScope"
+            @click="emit('edit')"
+          >
+            <strong>{{ isGlobalScope ? '全部载具' : (vehicle?.name ?? '暂无载具') }}</strong>
           </button>
           <button type="button" aria-label="切换载具" @click="emit('togglePicker')">▾</button>
           <button class="add-btn" type="button" aria-label="添加载具" @click="emit('add')">＋</button>
         </div>
-        <small v-if="vehicle">
+        <small v-if="isGlobalScope">
+          合计 {{ vehicleCount }} 台载具 · 全局费用与维保统计
+        </small>
+        <small v-else-if="vehicle">
           {{ vehicle.licensePlate || '未登记车牌' }}
           <template v-if="vehicle.vinLastFour"> · VIN后四位: {{ vehicle.vinLastFour }}</template>
           · {{ VEHICLE_TYPE_LABELS[vehicle.vehicleType] }}
@@ -95,6 +105,10 @@ const emit = defineEmits<{
   color: inherit;
   cursor: pointer;
   text-align: left;
+}
+
+.name-btn:disabled {
+  cursor: default;
 }
 
 .name-row strong {

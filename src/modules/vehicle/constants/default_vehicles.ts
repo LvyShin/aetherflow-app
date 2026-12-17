@@ -1,5 +1,8 @@
 import type { VehicleEntity } from '../models/vehicle'
 
+/** 车主费用统计：全部载具聚合视图 */
+export const ALL_VEHICLES_ID = '__all__'
+
 export const DEFAULT_VEHICLES: Array<Omit<VehicleEntity, 'createdAt' | 'updatedAt' | 'version'>> = [
   {
     id: 'vehicle:enclave',

@@ -90,5 +90,7 @@ export interface VehicleCostSummary {
   fuelVolume: number
   averageConsumption: number | null
   ranks: Array<{ label: string; amount: number; count: number }>
+  /** 按载具汇总；单车模式下通常仅一项 */
+  vehicleRanks: Array<{ vehicleId: string; label: string; amount: number; count: number }>
   yearCompare: Array<{ year: number; amount: number }>
 }

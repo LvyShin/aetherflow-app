@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ALL_VEHICLES_ID } from '../constants/default_vehicles'
 import type { VehicleEntity } from '../models/vehicle'
 
 defineProps<{
@@ -9,6 +10,7 @@ defineProps<{
 
 const emit = defineEmits<{
   select: [vehicleId: string]
+  selectAll: []
   add: []
   remove: []
 }>()
@@ -16,7 +18,15 @@ const emit = defineEmits<{
 
 <template>
   <section v-if="open" class="picker-panel">
-    <span class="eyebrow">选择当前查看车辆</span>
+    <span class="eyebrow">选择查看范围</span>
+    <button
+      type="button"
+      :class="{ active: selectedVehicleId === ALL_VEHICLES_ID }"
+      @click="emit('selectAll')"
+    >
+      <strong>全部载具</strong>
+      <small>跨车汇总费用与维保</small>
+    </button>
     <button
       v-for="vehicle in vehicles"
       :key="vehicle.id"
@@ -29,7 +39,14 @@ const emit = defineEmits<{
     </button>
     <footer>
       <button type="button" @click="emit('add')">+ 添加新载具</button>
-      <button class="danger" type="button" @click="emit('remove')">删除当前车辆</button>
+      <button
+        class="danger"
+        type="button"
+        :disabled="selectedVehicleId === ALL_VEHICLES_ID"
+        @click="emit('remove')"
+      >
+        删除当前车辆
+      </button>
     </footer>
   </section>
 </template>
@@ -96,5 +113,10 @@ footer button {
 
 footer button.danger {
   color: var(--danger);
+}
+
+footer button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 </style>

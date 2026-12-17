@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { useTransactionStore } from '../../transactions/stores/use_transaction_store'
+import { ALL_VEHICLES_ID } from '../constants/default_vehicles'
 import type {
   FuelLogDraft,
   MaintenanceLogDraft,
@@ -18,7 +19,7 @@ export const useVehicleStore = defineStore('vehicle', () => {
   const vehicles = ref<Awaited<ReturnType<typeof repository.listVehicles>>>([])
   const fuelLogs = ref<Awaited<ReturnType<typeof repository.listFuelLogs>>>([])
   const maintenanceLogs = ref<Awaited<ReturnType<typeof repository.listMaintenanceLogs>>>([])
-  const selectedVehicleId = ref('')
+  const selectedVehicleId = ref(ALL_VEHICLES_ID)
   const subView = ref<VehicleSubView>('COST')
   const periodMode = ref<VehiclePeriodMode>('YEAR')
   const selectedYear = ref(new Date().getFullYear())
@@ -27,12 +28,19 @@ export const useVehicleStore = defineStore('vehicle', () => {
   const error = ref('')
   let initialized = false
 
-  const selectedVehicle = computed(
-    () => vehicles.value.find((vehicle) => vehicle.id === selectedVehicleId.value) ?? null,
+  const isGlobalScope = computed(() => selectedVehicleId.value === ALL_VEHICLES_ID)
+
+  const selectedVehicle = computed(() => {
+    if (isGlobalScope.value) return null
+    return vehicles.value.find((vehicle) => vehicle.id === selectedVehicleId.value) ?? null
+  })
+
+  const vehicleNames = computed(() =>
+    Object.fromEntries(vehicles.value.map((vehicle) => [vehicle.id, vehicle.name])),
   )
 
   const costSummary = computed(() => {
-    if (!selectedVehicleId.value) {
+    if (vehicles.value.length === 0) {
       return {
         totalCost: 0,
         expenseCount: 0,
@@ -40,13 +48,15 @@ export const useVehicleStore = defineStore('vehicle', () => {
         fuelVolume: 0,
         averageConsumption: null,
         ranks: [],
+        vehicleRanks: [],
         yearCompare: [],
       }
     }
     return buildVehicleCostSummary({
       transactions: transactionStore.transactions,
       fuelLogs: fuelLogs.value,
-      vehicleId: selectedVehicleId.value,
+      vehicleId: isGlobalScope.value ? null : selectedVehicleId.value,
+      vehicleNames: vehicleNames.value,
       mode: periodMode.value,
       year: selectedYear.value,
       month: selectedMonth.value,
@@ -55,7 +65,12 @@ export const useVehicleStore = defineStore('vehicle', () => {
 
   const recentMaintenanceLabel = computed(() => {
     const latest = maintenanceLogs.value[0]
-    return latest ? `最近一次体检: ${latest.serviceDate}` : '暂无维保记录'
+    if (!latest) return '暂无维保记录'
+    if (isGlobalScope.value) {
+      const name = vehicleNames.value[latest.vehicleId] ?? '未知载具'
+      return `最近一次体检: ${latest.serviceDate} · ${name}`
+    }
+    return `最近一次体检: ${latest.serviceDate}`
   })
 
   async function initialize(): Promise<void> {
@@ -66,7 +81,7 @@ export const useVehicleStore = defineStore('vehicle', () => {
       await transactionStore.initialize()
       await repository.initialize()
       vehicles.value = await repository.listVehicles()
-      selectedVehicleId.value = vehicles.value[0]?.id ?? ''
+      selectedVehicleId.value = vehicles.value.length > 0 ? ALL_VEHICLES_ID : ''
       await refreshVehicleDetails()
       initialized = true
     } catch (reason) {
@@ -77,6 +92,18 @@ export const useVehicleStore = defineStore('vehicle', () => {
   }
 
   async function refreshVehicleDetails(): Promise<void> {
+    if (vehicles.value.length === 0) {
+      fuelLogs.value = []
+      maintenanceLogs.value = []
+      return
+    }
+    if (isGlobalScope.value) {
+      ;[fuelLogs.value, maintenanceLogs.value] = await Promise.all([
+        repository.listAllFuelLogs(),
+        repository.listAllMaintenanceLogs(),
+      ])
+      return
+    }
     if (!selectedVehicleId.value) {
       fuelLogs.value = []
       maintenanceLogs.value = []
@@ -90,6 +117,11 @@ export const useVehicleStore = defineStore('vehicle', () => {
 
   async function selectVehicle(vehicleId: string): Promise<void> {
     selectedVehicleId.value = vehicleId
+    await refreshVehicleDetails()
+  }
+
+  async function selectAllVehicles(): Promise<void> {
+    selectedVehicleId.value = ALL_VEHICLES_ID
     await refreshVehicleDetails()
   }
 
@@ -117,16 +149,20 @@ export const useVehicleStore = defineStore('vehicle', () => {
   }
 
   async function deleteSelectedVehicle(): Promise<void> {
-    if (!selectedVehicleId.value) return
+    if (isGlobalScope.value || !selectedVehicleId.value) {
+      throw new Error('请先选择要删除的载具')
+    }
     if (vehicles.value.length <= 1) throw new Error('至少保留一台载具')
     await repository.deleteVehicle(selectedVehicleId.value)
     vehicles.value = await repository.listVehicles()
-    selectedVehicleId.value = vehicles.value[0]?.id ?? ''
+    selectedVehicleId.value = vehicles.value.length > 0 ? ALL_VEHICLES_ID : ''
     await refreshVehicleDetails()
   }
 
   async function createFuelLog(draft: Omit<FuelLogDraft, 'vehicleId'>): Promise<void> {
-    if (!selectedVehicleId.value) throw new Error('请先选择载具')
+    if (isGlobalScope.value || !selectedVehicleId.value) {
+      throw new Error('请先选择载具后再记补能')
+    }
     await repository.createFuelLog({ ...draft, vehicleId: selectedVehicleId.value })
     vehicles.value = await repository.listVehicles()
     await refreshVehicleDetails()
@@ -135,9 +171,13 @@ export const useVehicleStore = defineStore('vehicle', () => {
   async function updateFuelLog(
     id: string,
     draft: Omit<FuelLogDraft, 'vehicleId'>,
+    vehicleId?: string,
   ): Promise<void> {
-    if (!selectedVehicleId.value) throw new Error('请先选择载具')
-    await repository.updateFuelLog(id, { ...draft, vehicleId: selectedVehicleId.value })
+    const targetVehicleId = vehicleId ?? selectedVehicleId.value
+    if (!targetVehicleId || targetVehicleId === ALL_VEHICLES_ID) {
+      throw new Error('请先选择载具')
+    }
+    await repository.updateFuelLog(id, { ...draft, vehicleId: targetVehicleId })
     vehicles.value = await repository.listVehicles()
     await refreshVehicleDetails()
   }
@@ -150,7 +190,9 @@ export const useVehicleStore = defineStore('vehicle', () => {
   async function createMaintenanceLog(
     draft: Omit<MaintenanceLogDraft, 'vehicleId'>,
   ): Promise<void> {
-    if (!selectedVehicleId.value) throw new Error('请先选择载具')
+    if (isGlobalScope.value || !selectedVehicleId.value) {
+      throw new Error('请先选择载具后再记维保')
+    }
     await repository.createMaintenanceLog({ ...draft, vehicleId: selectedVehicleId.value })
     vehicles.value = await repository.listVehicles()
     await refreshVehicleDetails()
@@ -159,11 +201,15 @@ export const useVehicleStore = defineStore('vehicle', () => {
   async function updateMaintenanceLog(
     id: string,
     draft: Omit<MaintenanceLogDraft, 'vehicleId'>,
+    vehicleId?: string,
   ): Promise<void> {
-    if (!selectedVehicleId.value) throw new Error('请先选择载具')
+    const targetVehicleId = vehicleId ?? selectedVehicleId.value
+    if (!targetVehicleId || targetVehicleId === ALL_VEHICLES_ID) {
+      throw new Error('请先选择载具')
+    }
     await repository.updateMaintenanceLog(id, {
       ...draft,
-      vehicleId: selectedVehicleId.value,
+      vehicleId: targetVehicleId,
     })
     vehicles.value = await repository.listVehicles()
     await refreshVehicleDetails()
@@ -180,6 +226,8 @@ export const useVehicleStore = defineStore('vehicle', () => {
     maintenanceLogs,
     selectedVehicleId,
     selectedVehicle,
+    isGlobalScope,
+    vehicleNames,
     subView,
     periodMode,
     selectedYear,
@@ -190,6 +238,7 @@ export const useVehicleStore = defineStore('vehicle', () => {
     recentMaintenanceLabel,
     initialize,
     selectVehicle,
+    selectAllVehicles,
     setSubView,
     setPeriodMode,
     setYear,

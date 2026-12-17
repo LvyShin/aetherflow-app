@@ -132,42 +132,22 @@ export class SqliteVehicleRepository implements VehicleRepository {
   }
 
   async listFuelLogs(vehicleId: string): Promise<FuelLogEntity[]> {
-    const rows = this.getDatabase().query<{
-      id: string
-      vehicle_id: string
-      transaction_id: string | null
-      fuel_date: number
-      odometer: number
-      volume: number
-      unit_price: number
-      total_amount: number
-      fuel_grade: string | null
-      is_full: number
-      created_at: number
-      updated_at: number
-      version: number
-    }>(
+    return this.queryFuelLogs(
       `SELECT *
        FROM fuel_logs
        WHERE is_deleted = 0 AND vehicle_id = ?
        ORDER BY fuel_date DESC, created_at DESC`,
       [vehicleId],
     )
-    return rows.map((row) => ({
-      id: row.id,
-      vehicleId: row.vehicle_id,
-      transactionId: row.transaction_id,
-      fuelDate: row.fuel_date,
-      odometer: row.odometer,
-      volume: row.volume,
-      unitPrice: row.unit_price,
-      totalAmount: row.total_amount,
-      fuelGrade: row.fuel_grade ?? '',
-      isFull: Boolean(row.is_full),
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-      version: row.version,
-    }))
+  }
+
+  async listAllFuelLogs(): Promise<FuelLogEntity[]> {
+    return this.queryFuelLogs(
+      `SELECT *
+       FROM fuel_logs
+       WHERE is_deleted = 0
+       ORDER BY fuel_date DESC, created_at DESC`,
+    )
   }
 
   async createFuelLog(draft: FuelLogDraft): Promise<void> {
@@ -254,38 +234,22 @@ export class SqliteVehicleRepository implements VehicleRepository {
   }
 
   async listMaintenanceLogs(vehicleId: string): Promise<MaintenanceLogEntity[]> {
-    const rows = this.getDatabase().query<{
-      id: string
-      vehicle_id: string
-      service_date: string
-      mileage: number
-      service_shop: string
-      items_summary: string
-      cost: number
-      next_service_mileage: number | null
-      created_at: number
-      updated_at: number
-      version: number
-    }>(
+    return this.queryMaintenanceLogs(
       `SELECT *
        FROM maintenance_logs
        WHERE is_deleted = 0 AND vehicle_id = ?
        ORDER BY service_date DESC, created_at DESC`,
       [vehicleId],
     )
-    return rows.map((row) => ({
-      id: row.id,
-      vehicleId: row.vehicle_id,
-      serviceDate: row.service_date,
-      mileage: row.mileage,
-      serviceShop: row.service_shop,
-      itemsSummary: row.items_summary,
-      cost: row.cost,
-      nextServiceMileage: row.next_service_mileage,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-      version: row.version,
-    }))
+  }
+
+  async listAllMaintenanceLogs(): Promise<MaintenanceLogEntity[]> {
+    return this.queryMaintenanceLogs(
+      `SELECT *
+       FROM maintenance_logs
+       WHERE is_deleted = 0
+       ORDER BY service_date DESC, created_at DESC`,
+    )
   }
 
   async createMaintenanceLog(draft: MaintenanceLogDraft): Promise<void> {
@@ -372,6 +336,68 @@ export class SqliteVehicleRepository implements VehicleRepository {
     `)
     database.execute(VEHICLE_SCHEMA_SQL)
     return new VehicleSeedService(database).seed()
+  }
+
+  private queryFuelLogs(sql: string, params: unknown[] = []): FuelLogEntity[] {
+    const rows = this.getDatabase().query<{
+      id: string
+      vehicle_id: string
+      transaction_id: string | null
+      fuel_date: number
+      odometer: number
+      volume: number
+      unit_price: number
+      total_amount: number
+      fuel_grade: string | null
+      is_full: number
+      created_at: number
+      updated_at: number
+      version: number
+    }>(sql, params)
+    return rows.map((row) => ({
+      id: row.id,
+      vehicleId: row.vehicle_id,
+      transactionId: row.transaction_id,
+      fuelDate: row.fuel_date,
+      odometer: row.odometer,
+      volume: row.volume,
+      unitPrice: row.unit_price,
+      totalAmount: row.total_amount,
+      fuelGrade: row.fuel_grade ?? '',
+      isFull: Boolean(row.is_full),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      version: row.version,
+    }))
+  }
+
+  private queryMaintenanceLogs(sql: string, params: unknown[] = []): MaintenanceLogEntity[] {
+    const rows = this.getDatabase().query<{
+      id: string
+      vehicle_id: string
+      service_date: string
+      mileage: number
+      service_shop: string
+      items_summary: string
+      cost: number
+      next_service_mileage: number | null
+      created_at: number
+      updated_at: number
+      version: number
+    }>(sql, params)
+    return rows.map((row) => ({
+      id: row.id,
+      vehicleId: row.vehicle_id,
+      serviceDate: row.service_date,
+      mileage: row.mileage,
+      serviceShop: row.service_shop,
+      itemsSummary: row.items_summary,
+      cost: row.cost,
+      nextServiceMileage: row.next_service_mileage,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      version: row.version,
+    }))
   }
 
   private getDatabase(): SqliteDatabase {

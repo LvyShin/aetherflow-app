@@ -20,6 +20,8 @@ const {
   vehicles,
   selectedVehicleId,
   selectedVehicle,
+  isGlobalScope,
+  vehicleNames,
   subView,
   periodMode,
   selectedYear,
@@ -44,8 +46,33 @@ const years = computed(() => {
   return [current, current - 1, current - 2, current - 3, current - 4]
 })
 
-const fuelUnitLabel = computed(() => selectedVehicle.value?.fuelUnit ?? 'L')
+const fuelUnitLabel = computed(() => {
+  if (editingFuelLog.value) {
+    const vehicle = vehicles.value.find((item) => item.id === editingFuelLog.value?.vehicleId)
+    return vehicle?.fuelUnit ?? 'L'
+  }
+  if (isGlobalScope.value) return 'L'
+  return selectedVehicle.value?.fuelUnit ?? 'L'
+})
+const vehicleFuelUnits = computed(() =>
+  Object.fromEntries(vehicles.value.map((vehicle) => [vehicle.id, vehicle.fuelUnit])),
+)
 const editorVehicle = computed(() => (editingVehicle.value ? selectedVehicle.value : null))
+const hasVehicles = computed(() => vehicles.value.length > 0)
+const fuelSheetOdometer = computed(() => {
+  if (editingFuelLog.value) {
+    const vehicle = vehicles.value.find((item) => item.id === editingFuelLog.value?.vehicleId)
+    return vehicle?.currentMileage ?? editingFuelLog.value.odometer
+  }
+  return selectedVehicle.value?.currentMileage ?? 0
+})
+const maintSheetMileage = computed(() => {
+  if (editingMaintLog.value) {
+    const vehicle = vehicles.value.find((item) => item.id === editingMaintLog.value?.vehicleId)
+    return vehicle?.currentMileage ?? editingMaintLog.value.mileage
+  }
+  return selectedVehicle.value?.currentMileage ?? 0
+})
 
 onMounted(() => {
   void store.initialize()
@@ -53,6 +80,11 @@ onMounted(() => {
 
 async function handleSelectVehicle(vehicleId: string): Promise<void> {
   await store.selectVehicle(vehicleId)
+  pickerOpen.value = false
+}
+
+async function handleSelectAllVehicles(): Promise<void> {
+  await store.selectAllVehicles()
   pickerOpen.value = false
 }
 
@@ -94,6 +126,10 @@ async function handleDeleteVehicle(): Promise<void> {
 }
 
 function openCreateFuel(): void {
+  if (isGlobalScope.value) {
+    window.alert('请先在载具列表中选择具体车辆，再记补能')
+    return
+  }
   editingFuelLog.value = null
   fuelOpen.value = true
 }
@@ -108,7 +144,11 @@ async function handleSaveFuel(
 ): Promise<void> {
   try {
     if (editingFuelLog.value) {
-      await store.updateFuelLog(editingFuelLog.value.id, payload)
+      await store.updateFuelLog(
+        editingFuelLog.value.id,
+        payload,
+        editingFuelLog.value.vehicleId,
+      )
     } else {
       await store.createFuelLog(payload)
     }
@@ -132,6 +172,10 @@ async function handleDeleteFuel(): Promise<void> {
 }
 
 function openCreateMaint(): void {
+  if (isGlobalScope.value) {
+    window.alert('请先在载具列表中选择具体车辆，再记维保')
+    return
+  }
   editingMaintLog.value = null
   maintOpen.value = true
 }
@@ -146,7 +190,11 @@ async function handleSaveMaint(
 ): Promise<void> {
   try {
     if (editingMaintLog.value) {
-      await store.updateMaintenanceLog(editingMaintLog.value.id, payload)
+      await store.updateMaintenanceLog(
+        editingMaintLog.value.id,
+        payload,
+        editingMaintLog.value.vehicleId,
+      )
     } else {
       await store.createMaintenanceLog(payload)
     }
@@ -173,9 +221,11 @@ async function handleDeleteMaint(): Promise<void> {
 <template>
   <div class="vehicle-page">
     <VehicleHeaderCard
+      :is-global-scope="isGlobalScope"
       :picker-open="pickerOpen"
       :sub-view="subView"
       :vehicle="selectedVehicle"
+      :vehicle-count="vehicles.length"
       @add="openCreateVehicle"
       @edit="openEditVehicle"
       @toggle-picker="pickerOpen = !pickerOpen"
@@ -189,19 +239,23 @@ async function handleDeleteMaint(): Promise<void> {
       @add="openCreateVehicle"
       @remove="handleDeleteVehicle"
       @select="handleSelectVehicle"
+      @select-all="handleSelectAllVehicles"
     />
 
     <p v-if="error" class="form-error">{{ error }}</p>
     <div v-if="loading" class="loading-state"><span />正在打开车主账本…</div>
 
-    <template v-else-if="selectedVehicle">
+    <template v-else-if="hasVehicles">
       <VehicleCostPanel
         v-if="subView === 'COST'"
         :fuel-logs="fuelLogs"
         :fuel-unit-label="fuelUnitLabel"
+        :is-global-scope="isGlobalScope"
         :period-mode="periodMode"
         :selected-year="selectedYear"
         :summary="costSummary"
+        :vehicle-fuel-units="vehicleFuelUnits"
+        :vehicle-names="vehicleNames"
         :years="years"
         @add-fuel="openCreateFuel"
         @select-fuel="openEditFuel"
@@ -210,8 +264,10 @@ async function handleDeleteMaint(): Promise<void> {
       />
       <VehicleMaintenancePanel
         v-else
+        :is-global-scope="isGlobalScope"
         :logs="maintenanceLogs"
         :recent-label="recentMaintenanceLabel"
+        :vehicle-names="vehicleNames"
         @add="openCreateMaint"
         @select="openEditMaint"
       />
@@ -231,7 +287,7 @@ async function handleDeleteMaint(): Promise<void> {
       @save="handleSaveVehicle"
     />
     <VehicleFuelSheet
-      :default-odometer="selectedVehicle?.currentMileage ?? 0"
+      :default-odometer="fuelSheetOdometer"
       :fuel-log="editingFuelLog"
       :fuel-unit-label="fuelUnitLabel"
       :open="fuelOpen"
@@ -240,7 +296,7 @@ async function handleDeleteMaint(): Promise<void> {
       @save="handleSaveFuel"
     />
     <VehicleMaintenanceSheet
-      :default-mileage="selectedVehicle?.currentMileage ?? 0"
+      :default-mileage="maintSheetMileage"
       :maintenance-log="editingMaintLog"
       :open="maintOpen"
       @close="maintOpen = false; editingMaintLog = null"

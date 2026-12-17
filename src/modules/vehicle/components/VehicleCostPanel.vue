@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { formatCents, formatCentsPlain } from '../../../shared/utils/money'
 import type { FuelLogEntity, VehicleCostSummary, VehiclePeriodMode } from '../models/vehicle'
+import VehicleSharePanel from './VehicleSharePanel.vue'
 
 const props = defineProps<{
   periodMode: VehiclePeriodMode
@@ -10,6 +11,9 @@ const props = defineProps<{
   summary: VehicleCostSummary
   fuelUnitLabel: string
   fuelLogs: FuelLogEntity[]
+  isGlobalScope: boolean
+  vehicleNames: Record<string, string>
+  vehicleFuelUnits?: Record<string, string>
 }>()
 
 const emit = defineEmits<{
@@ -22,6 +26,14 @@ const emit = defineEmits<{
 const maxYearAmount = computed(() =>
   Math.max(...props.summary.yearCompare.map((item) => item.amount), 1),
 )
+
+function vehicleLabel(vehicleId: string): string {
+  return props.vehicleNames[vehicleId] ?? '未知载具'
+}
+
+function unitLabel(vehicleId: string): string {
+  return props.vehicleFuelUnits?.[vehicleId] ?? props.fuelUnitLabel
+}
 </script>
 
 <template>
@@ -59,27 +71,37 @@ const maxYearAmount = computed(() =>
     </div>
 
     <section class="total-card">
-      <span>合计花费 (元)</span>
+      <span>{{ isGlobalScope ? '全部载具合计 (元)' : '合计花费 (元)' }}</span>
       <strong>¥{{ formatCents(summary.totalCost) }}</strong>
       <small>共有 {{ summary.expenseCount }} 笔支出</small>
     </section>
 
+    <VehicleSharePanel
+      v-if="isGlobalScope"
+      :items="summary.vehicleRanks"
+      :total-cost="summary.totalCost"
+    />
+
     <section class="fuel-card">
       <header>
-        <strong>油耗 / 电耗统计</strong>
+        <strong>{{ isGlobalScope ? '补能耗费汇总' : '油耗 / 电耗统计' }}</strong>
       </header>
-      <div class="kpi-grid">
+      <div class="kpi-grid" :class="{ dual: isGlobalScope }">
         <div>
           <b>{{ formatCentsPlain(summary.fuelCost) }}</b>
           <span>累计能耗费(元)</span>
         </div>
-        <div>
+        <div v-if="!isGlobalScope">
           <b>{{ summary.fuelVolume.toFixed(2) }}</b>
           <span>累计加注({{ fuelUnitLabel }})</span>
         </div>
-        <div>
+        <div v-if="!isGlobalScope">
           <b class="accent">{{ summary.averageConsumption ?? '--' }}</b>
           <span>平均能耗({{ fuelUnitLabel }}/百公里)</span>
+        </div>
+        <div v-else>
+          <b>{{ summary.expenseCount }}</b>
+          <span>本周期记账笔数</span>
         </div>
       </div>
     </section>
@@ -87,9 +109,11 @@ const maxYearAmount = computed(() =>
     <section class="rank-card">
       <header>
         <strong>补能记录</strong>
-        <button type="button" @click="emit('addFuel')">+ 记补能</button>
+        <button v-if="!isGlobalScope" type="button" @click="emit('addFuel')">+ 记补能</button>
       </header>
-      <div v-if="fuelLogs.length === 0" class="empty">暂无补能记录，点击右上角添加</div>
+      <div v-if="fuelLogs.length === 0" class="empty">
+        {{ isGlobalScope ? '暂无补能记录' : '暂无补能记录，点击右上角添加' }}
+      </div>
       <button
         v-for="log in fuelLogs"
         :key="log.id"
@@ -98,9 +122,12 @@ const maxYearAmount = computed(() =>
         @click="emit('selectFuel', log)"
       >
         <div>
-          <strong>{{ new Date(log.fuelDate).toLocaleDateString('zh-CN') }} · {{ log.fuelGrade || '补能' }}</strong>
+          <strong>
+            {{ new Date(log.fuelDate).toLocaleDateString('zh-CN') }} · {{ log.fuelGrade || '补能' }}
+          </strong>
           <small>
-            {{ log.odometer.toLocaleString('zh-CN') }} km · {{ log.volume.toFixed(2) }}{{ fuelUnitLabel }}
+            <template v-if="isGlobalScope">{{ vehicleLabel(log.vehicleId) }} · </template>
+            {{ log.odometer.toLocaleString('zh-CN') }} km · {{ log.volume.toFixed(2) }}{{ unitLabel(log.vehicleId) }}
             <template v-if="log.isFull"> · 已加满</template>
           </small>
         </div>
@@ -257,6 +284,10 @@ header span,
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   text-align: center;
+}
+
+.kpi-grid.dual {
+  grid-template-columns: repeat(2, 1fr);
 }
 
 .kpi-grid b {
