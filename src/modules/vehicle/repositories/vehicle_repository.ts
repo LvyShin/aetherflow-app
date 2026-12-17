@@ -1,0 +1,24 @@
+import type {
+  FuelLogDraft,
+  FuelLogEntity,
+  MaintenanceLogDraft,
+  MaintenanceLogEntity,
+  VehicleDraft,
+  VehicleEntity,
+} from '../models/vehicle'
+
+export interface VehicleRepository {
+  initialize(): Promise<void>
+  listVehicles(): Promise<VehicleEntity[]>
+  createVehicle(draft: VehicleDraft): Promise<string>
+  updateVehicle(id: string, draft: VehicleDraft): Promise<void>
+  deleteVehicle(id: string): Promise<void>
+  listFuelLogs(vehicleId: string): Promise<FuelLogEntity[]>
+  createFuelLog(draft: FuelLogDraft): Promise<void>
+  updateFuelLog(id: string, draft: FuelLogDraft): Promise<void>
+  deleteFuelLog(id: string): Promise<void>
+  listMaintenanceLogs(vehicleId: string): Promise<MaintenanceLogEntity[]>
+  createMaintenanceLog(draft: MaintenanceLogDraft): Promise<void>
+  updateMaintenanceLog(id: string, draft: MaintenanceLogDraft): Promise<void>
+  deleteMaintenanceLog(id: string): Promise<void>
+}

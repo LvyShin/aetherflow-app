@@ -1,0 +1,371 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { formatCents, formatCentsPlain } from '../../../shared/utils/money'
+import type { FuelLogEntity, VehicleCostSummary, VehiclePeriodMode } from '../models/vehicle'
+
+const props = defineProps<{
+  periodMode: VehiclePeriodMode
+  selectedYear: number
+  years: number[]
+  summary: VehicleCostSummary
+  fuelUnitLabel: string
+  fuelLogs: FuelLogEntity[]
+}>()
+
+const emit = defineEmits<{
+  'update:periodMode': [mode: VehiclePeriodMode]
+  'update:selectedYear': [year: number]
+  addFuel: []
+  selectFuel: [log: FuelLogEntity]
+}>()
+
+const maxYearAmount = computed(() =>
+  Math.max(...props.summary.yearCompare.map((item) => item.amount), 1),
+)
+</script>
+
+<template>
+  <div class="cost-panel">
+    <div class="period-row">
+      <div class="period-tabs">
+        <button
+          type="button"
+          :class="{ active: periodMode === 'MONTH' }"
+          @click="emit('update:periodMode', 'MONTH')"
+        >
+          按月统计
+        </button>
+        <button
+          type="button"
+          :class="{ active: periodMode === 'YEAR' }"
+          @click="emit('update:periodMode', 'YEAR')"
+        >
+          按年统计
+        </button>
+        <button
+          type="button"
+          :class="{ active: periodMode === 'ALL' }"
+          @click="emit('update:periodMode', 'ALL')"
+        >
+          所有记账
+        </button>
+      </div>
+      <select
+        :value="selectedYear"
+        @change="emit('update:selectedYear', Number(($event.target as HTMLSelectElement).value))"
+      >
+        <option v-for="year in years" :key="year" :value="year">{{ year }}年</option>
+      </select>
+    </div>
+
+    <section class="total-card">
+      <span>合计花费 (元)</span>
+      <strong>¥{{ formatCents(summary.totalCost) }}</strong>
+      <small>共有 {{ summary.expenseCount }} 笔支出</small>
+    </section>
+
+    <section class="fuel-card">
+      <header>
+        <strong>油耗 / 电耗统计</strong>
+      </header>
+      <div class="kpi-grid">
+        <div>
+          <b>{{ formatCentsPlain(summary.fuelCost) }}</b>
+          <span>累计能耗费(元)</span>
+        </div>
+        <div>
+          <b>{{ summary.fuelVolume.toFixed(2) }}</b>
+          <span>累计加注({{ fuelUnitLabel }})</span>
+        </div>
+        <div>
+          <b class="accent">{{ summary.averageConsumption ?? '--' }}</b>
+          <span>平均能耗({{ fuelUnitLabel }}/百公里)</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="rank-card">
+      <header>
+        <strong>补能记录</strong>
+        <button type="button" @click="emit('addFuel')">+ 记补能</button>
+      </header>
+      <div v-if="fuelLogs.length === 0" class="empty">暂无补能记录，点击右上角添加</div>
+      <button
+        v-for="log in fuelLogs"
+        :key="log.id"
+        class="fuel-row"
+        type="button"
+        @click="emit('selectFuel', log)"
+      >
+        <div>
+          <strong>{{ new Date(log.fuelDate).toLocaleDateString('zh-CN') }} · {{ log.fuelGrade || '补能' }}</strong>
+          <small>
+            {{ log.odometer.toLocaleString('zh-CN') }} km · {{ log.volume.toFixed(2) }}{{ fuelUnitLabel }}
+            <template v-if="log.isFull"> · 已加满</template>
+          </small>
+        </div>
+        <b>¥{{ formatCents(log.totalAmount) }}</b>
+      </button>
+    </section>
+
+    <section class="rank-card">
+      <header>
+        <strong>支出排行榜</strong>
+      </header>
+      <div v-if="summary.ranks.length === 0" class="empty">暂无本周期车主消费记录</div>
+      <div v-for="item in summary.ranks" :key="item.label" class="rank-row">
+        <span>{{ item.label }}</span>
+        <div>
+          <strong>¥{{ formatCents(item.amount) }}</strong>
+          <small>{{ item.count }} 笔</small>
+        </div>
+      </div>
+    </section>
+
+    <section class="compare-card">
+      <header>
+        <strong>年度对比</strong>
+        <span>柱状对比</span>
+      </header>
+      <div class="bars">
+        <div v-for="item in summary.yearCompare" :key="item.year" class="bar-col">
+          <strong>¥{{ formatCents(item.amount) }}</strong>
+          <div class="track">
+            <i :style="{ height: `${Math.max((item.amount / maxYearAmount) * 100, 4)}%` }" />
+          </div>
+          <span>{{ item.year }}</span>
+        </div>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.cost-panel {
+  display: grid;
+  gap: 14px;
+}
+
+.period-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.period-tabs {
+  display: flex;
+  gap: 14px;
+}
+
+.period-tabs button {
+  position: relative;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.period-tabs button.active {
+  color: var(--primary);
+}
+
+.period-tabs button.active::after {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 28px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--primary);
+  transform: translateX(-50%);
+  content: '';
+}
+
+select {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.total-card {
+  display: grid;
+  gap: 8px;
+  padding: 20px;
+  border-radius: 24px;
+  background: linear-gradient(135deg, #d9eafd 0%, #c9e0fa 100%);
+  color: #0f1e36;
+}
+
+.total-card span,
+.total-card small {
+  font-size: 0.7rem;
+  opacity: 0.8;
+}
+
+.total-card strong {
+  font-size: 1.8rem;
+  letter-spacing: -0.03em;
+}
+
+.fuel-card,
+.rank-card,
+.compare-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+header strong {
+  font-size: 0.86rem;
+}
+
+header button {
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+header span,
+.empty,
+.kpi-grid span,
+.rank-row small,
+.bar-col span {
+  color: var(--muted);
+  font-size: 0.62rem;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  text-align: center;
+}
+
+.kpi-grid b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 1rem;
+}
+
+.kpi-grid b.accent {
+  color: var(--primary);
+}
+
+.fuel-row,
+.rank-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 0.76rem;
+}
+
+.fuel-row {
+  width: 100%;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fuel-row:first-of-type,
+.rank-row:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.fuel-row div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.fuel-row small {
+  color: var(--muted);
+  font-size: 0.62rem;
+}
+
+.fuel-row b {
+  flex: 0 0 auto;
+  font-size: 0.8rem;
+}
+
+.rank-row div {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+
+.empty {
+  padding: 12px 0;
+  text-align: center;
+}
+
+.bars {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  align-items: end;
+  min-height: 160px;
+}
+
+.bar-col {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 8px;
+  justify-items: center;
+  min-height: 150px;
+}
+
+.bar-col strong {
+  font-size: 0.54rem;
+  color: var(--muted-strong);
+  text-align: center;
+}
+
+.track {
+  display: flex;
+  align-items: flex-end;
+  width: 26px;
+  height: 110px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--surface-soft);
+}
+
+.track i {
+  display: block;
+  width: 100%;
+  border-radius: 10px 10px 0 0;
+  background: linear-gradient(180deg, #7b91ff, var(--primary));
+}
+
+@media (prefers-color-scheme: dark) {
+  .total-card {
+    background: linear-gradient(135deg, #1a2a47 0%, #162238 100%);
+    color: #f3f7ff;
+  }
+}
+</style>

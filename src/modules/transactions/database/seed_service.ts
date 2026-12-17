@@ -5,12 +5,23 @@ import type { SqliteDatabase } from '../../../database/sqlite/sqlite_database'
 export class TransactionSeedService {
   constructor(private readonly database: SqliteDatabase) {}
 
-  seed(referenceTime = Date.now()): void {
+  seed(referenceTime = Date.now()): boolean {
+    const completed = this.database.scalar<number>(
+      `SELECT COUNT(*) AS value FROM user_settings
+       WHERE setting_key = 'reference_data_v1'`,
+    )
+    if (completed) {
+      this.insertAccounts(referenceTime)
+      this.insertCategories(referenceTime)
+      return false
+    }
+
     this.database.transaction(() => {
       this.insertAccounts(referenceTime)
       this.insertCategories(referenceTime)
       this.markReferenceDataSeeded(referenceTime)
     })
+    return true
   }
 
   private insertAccounts(referenceTime: number): void {
@@ -46,7 +57,7 @@ export class TransactionSeedService {
 
   private markReferenceDataSeeded(referenceTime: number): void {
     this.database.run(
-      `INSERT OR REPLACE INTO user_settings (setting_key, setting_value, updated_at)
+      `INSERT INTO user_settings (setting_key, setting_value, updated_at)
        VALUES ('reference_data_v1', 'true', ?)`,
       [referenceTime],
     )

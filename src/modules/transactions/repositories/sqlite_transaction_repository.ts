@@ -1,5 +1,5 @@
-import { IndexedDbSnapshotStore } from '../../../database/persistence/indexed_db_snapshot_store'
-import { SqliteDatabase } from '../../../database/sqlite/sqlite_database'
+import { SharedSqliteSession } from '../../../database/sqlite/shared_sqlite_session'
+import type { SqliteDatabase } from '../../../database/sqlite/sqlite_database'
 import { yuanToCents } from '../../../shared/utils/money'
 import { ACCOUNT_SCHEMA_SQL } from '../../accounts/database/schema'
 import type { AccountEntity } from '../../accounts/models/account'
@@ -51,28 +51,15 @@ const TRANSACTION_SELECT_SQL = `
 `
 
 export class SqliteTransactionRepository implements TransactionRepository {
-  private database: SqliteDatabase | null = null
-  private readonly snapshotStore = new IndexedDbSnapshotStore()
+  private readonly session: SharedSqliteSession
 
-  constructor(private readonly locateWasm?: () => string) {}
+  constructor(locateWasm?: () => string) {
+    this.session = SharedSqliteSession.getInstance(locateWasm)
+    this.session.registerBootstrapper((database) => this.bootstrap(database))
+  }
 
   async initialize(): Promise<void> {
-    if (this.database) return
-    const snapshot = await this.snapshotStore.load()
-    this.database = await SqliteDatabase.create(snapshot, this.locateWasm)
-    this.database.execute('PRAGMA foreign_keys = ON')
-    this.database.execute(ACCOUNT_SCHEMA_SQL)
-    this.database.execute(CATEGORY_SCHEMA_SQL)
-    this.database.execute(TRANSACTION_SCHEMA_SQL)
-    this.ensureImportColumns()
-    this.database.execute(TRANSACTION_IMPORT_SCHEMA_SQL)
-    new TransactionSeedService(this.database).seed()
-    const cleanedLegacyDemo = this.cleanupLegacyDemoTransactions()
-    const reclassifiedImports = this.reclassifyImportedTransactions()
-    const migratedAmountCents = this.migrateAmountsToCents()
-    if (!snapshot || cleanedLegacyDemo || reclassifiedImports || migratedAmountCents) {
-      await this.persist()
-    }
+    await this.session.initialize()
   }
 
   async listAccounts(): Promise<AccountEntity[]> {
@@ -264,16 +251,11 @@ export class SqliteTransactionRepository implements TransactionRepository {
   }
 
   async exportSnapshot(): Promise<Uint8Array> {
-    return this.getDatabase().export()
+    return this.session.exportSnapshot()
   }
 
   async restoreSnapshot(snapshot: Uint8Array): Promise<void> {
-    if (!(snapshot instanceof Uint8Array) || snapshot.byteLength === 0) {
-      throw new Error('备份文件无效或为空')
-    }
-    await this.snapshotStore.save(snapshot)
-    this.database = null
-    await this.initialize()
+    await this.session.replaceSnapshot(snapshot)
   }
 
   async exportLedgerJson(): Promise<string> {
@@ -306,35 +288,47 @@ export class SqliteTransactionRepository implements TransactionRepository {
     )
   }
 
-  private getDatabase(): SqliteDatabase {
-    if (!this.database) throw new Error('SQLite 数据库尚未初始化')
-    return this.database
+  private bootstrap(database: SqliteDatabase): boolean {
+    database.execute(ACCOUNT_SCHEMA_SQL)
+    database.execute(CATEGORY_SCHEMA_SQL)
+    database.execute(TRANSACTION_SCHEMA_SQL)
+    this.ensureImportColumns(database)
+    database.execute(TRANSACTION_IMPORT_SCHEMA_SQL)
+    const seeded = new TransactionSeedService(database).seed()
+    const cleanedLegacyDemo = this.cleanupLegacyDemoTransactions(database)
+    const reclassifiedImports = this.reclassifyImportedTransactions(database)
+    const migratedAmountCents = this.migrateAmountsToCents(database)
+    return seeded || cleanedLegacyDemo || reclassifiedImports || migratedAmountCents
   }
 
-  private ensureImportColumns(): void {
-    const columns = this.getDatabase().query<{ name: string }>('PRAGMA table_info(transactions)')
+  private getDatabase(): SqliteDatabase {
+    return this.session.getDatabase()
+  }
+
+  private ensureImportColumns(database: SqliteDatabase): void {
+    const columns = database.query<{ name: string }>('PRAGMA table_info(transactions)')
     const names = new Set(columns.map((column) => column.name))
     if (!names.has('external_id')) {
-      this.getDatabase().execute('ALTER TABLE transactions ADD COLUMN external_id TEXT')
+      database.execute('ALTER TABLE transactions ADD COLUMN external_id TEXT')
     }
     if (!names.has('import_batch_id')) {
-      this.getDatabase().execute('ALTER TABLE transactions ADD COLUMN import_batch_id TEXT')
+      database.execute('ALTER TABLE transactions ADD COLUMN import_batch_id TEXT')
     }
   }
 
-  private cleanupLegacyDemoTransactions(): boolean {
-    const completed = this.getDatabase().scalar<number>(
+  private cleanupLegacyDemoTransactions(database: SqliteDatabase): boolean {
+    const completed = database.scalar<number>(
       `SELECT COUNT(*) AS value FROM user_settings
        WHERE setting_key = 'legacy_demo_cleanup_v1'`,
     )
     if (completed) return false
-    this.getDatabase().run(
+    database.run(
       `UPDATE transactions
        SET is_deleted = 1, updated_at = ?, version = version + 1
        WHERE is_deleted = 0 AND id LIKE 'seed-%'`,
       [Date.now()],
     )
-    this.getDatabase().run(
+    database.run(
       `INSERT INTO user_settings (setting_key, setting_value, updated_at)
        VALUES ('legacy_demo_cleanup_v1', 'true', ?)`,
       [Date.now()],
@@ -342,22 +336,22 @@ export class SqliteTransactionRepository implements TransactionRepository {
     return true
   }
 
-  private migrateAmountsToCents(): boolean {
-    const completed = this.getDatabase().scalar<number>(
+  private migrateAmountsToCents(database: SqliteDatabase): boolean {
+    const completed = database.scalar<number>(
       `SELECT COUNT(*) AS value FROM user_settings
        WHERE setting_key = 'amount_cents_v1'`,
     )
     if (completed) return false
 
-    const rows = this.getDatabase().query<{ id: string; amount: number }>(
+    const rows = database.query<{ id: string; amount: number }>(
       `SELECT id, amount FROM transactions`,
     )
     const now = Date.now()
     for (const row of rows) {
       const cents = yuanToCents(row.amount)
-      this.getDatabase().run(`UPDATE transactions SET amount = ? WHERE id = ?`, [cents, row.id])
+      database.run(`UPDATE transactions SET amount = ? WHERE id = ?`, [cents, row.id])
     }
-    this.getDatabase().run(
+    database.run(
       `INSERT INTO user_settings (setting_key, setting_value, updated_at)
        VALUES ('amount_cents_v1', 'true', ?)`,
       [now],
@@ -365,13 +359,13 @@ export class SqliteTransactionRepository implements TransactionRepository {
     return true
   }
 
-  private reclassifyImportedTransactions(): boolean {
-    const completed = this.getDatabase().scalar<number>(
+  private reclassifyImportedTransactions(database: SqliteDatabase): boolean {
+    const completed = database.scalar<number>(
       `SELECT COUNT(*) AS value FROM user_settings
        WHERE setting_key = 'import_category_rules_v2'`,
     )
     if (completed) return false
-    const rows = this.getDatabase().query<{
+    const rows = database.query<{
       id: string
       merchant: string | null
       flow_type: 'EXPENSE' | 'INCOME'
@@ -385,14 +379,14 @@ export class SqliteTransactionRepository implements TransactionRepository {
     const now = Date.now()
     for (const row of rows) {
       const category = guessBillCategory(row.merchant ?? '', row.flow_type)
-      this.getDatabase().run(
+      database.run(
         `UPDATE transactions
          SET category_id = ?, updated_at = ?, version = version + 1
          WHERE id = ?`,
         [category.categoryId, now, row.id],
       )
     }
-    this.getDatabase().run(
+    database.run(
       `INSERT INTO user_settings (setting_key, setting_value, updated_at)
        VALUES ('import_category_rules_v2', 'true', ?)`,
       [now],
@@ -414,6 +408,6 @@ export class SqliteTransactionRepository implements TransactionRepository {
   }
 
   private async persist(): Promise<void> {
-    await this.snapshotStore.save(this.getDatabase().export())
+    await this.session.persist()
   }
 }

@@ -1,10 +1,15 @@
 import 'fake-indexeddb/auto'
 import { createRequire } from 'node:module'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { SharedSqliteSession } from '../../../database/sqlite/shared_sqlite_session'
 import type { TransactionDraft } from '../models/transaction'
 import { SqliteTransactionRepository } from './sqlite_transaction_repository'
 
 describe('SqliteTransactionRepository import', () => {
+  beforeEach(() => {
+    SharedSqliteSession.resetForTests()
+  })
+
   it('stores imported rows once and skips duplicate fingerprints', async () => {
     const require = createRequire(import.meta.url)
     const wasmPath = require.resolve('sql.js/dist/sql-wasm.wasm')

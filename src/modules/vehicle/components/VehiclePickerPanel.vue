@@ -1,0 +1,100 @@
+<script setup lang="ts">
+import type { VehicleEntity } from '../models/vehicle'
+
+defineProps<{
+  open: boolean
+  vehicles: VehicleEntity[]
+  selectedVehicleId: string
+}>()
+
+const emit = defineEmits<{
+  select: [vehicleId: string]
+  add: []
+  remove: []
+}>()
+</script>
+
+<template>
+  <section v-if="open" class="picker-panel">
+    <span class="eyebrow">选择当前查看车辆</span>
+    <button
+      v-for="vehicle in vehicles"
+      :key="vehicle.id"
+      type="button"
+      :class="{ active: vehicle.id === selectedVehicleId }"
+      @click="emit('select', vehicle.id)"
+    >
+      <strong>{{ vehicle.name }}</strong>
+      <small>{{ vehicle.licensePlate || '未登记车牌' }}</small>
+    </button>
+    <footer>
+      <button type="button" @click="emit('add')">+ 添加新载具</button>
+      <button class="danger" type="button" @click="emit('remove')">删除当前车辆</button>
+    </footer>
+  </section>
+</template>
+
+<style scoped>
+.picker-panel {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.eyebrow {
+  padding: 0 6px 4px;
+  color: var(--muted);
+  font-size: 0.58rem;
+  font-weight: 700;
+}
+
+button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.active {
+  background: var(--primary-soft);
+}
+
+button strong {
+  font-size: 0.78rem;
+}
+
+button small {
+  color: var(--muted);
+  font-size: 0.62rem;
+}
+
+footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+footer button {
+  width: auto;
+  color: var(--primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+footer button.danger {
+  color: var(--danger);
+}
+</style>
