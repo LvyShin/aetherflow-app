@@ -15,3 +15,15 @@ export interface CategoryDefinition {
   icon: string
   children: string[]
 }
+
+export interface CategoryDraft {
+  name: string
+  icon: string
+  flowType: CategoryFlowType
+  parentId?: string | null
+}
+
+export interface CategoryUpdateDraft {
+  name: string
+  icon: string
+}

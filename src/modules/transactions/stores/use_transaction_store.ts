@@ -71,6 +71,11 @@ export const useTransactionStore = defineStore('transactions', () => {
     transactions.value = await repository.listTransactions()
   }
 
+  async function reloadCategories(): Promise<void> {
+    await ensureReady()
+    categories.value = await repository.listCategories()
+  }
+
   async function createTransaction(draft: TransactionDraft): Promise<void> {
     await repository.createTransaction(draft)
     await refreshTransactions()
@@ -169,6 +174,7 @@ export const useTransactionStore = defineStore('transactions', () => {
     importTransactions,
     deleteTransaction,
     deleteTransactions,
+    reloadCategories,
     setAccountFilter,
     togglePrivacy,
     displayAmount,

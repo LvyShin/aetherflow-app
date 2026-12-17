@@ -3,10 +3,18 @@
     <section class="settings-intro">
       <span class="eyebrow">数据与配置</span>
       <h2>让账本更贴合你的使用方式</h2>
-      <p>当前开放账单导入与本地备份恢复，其余设置模块将按里程碑继续接入。</p>
+      <p>当前开放分类管理、账单导入与本地备份恢复，其余设置模块将按里程碑继续接入。</p>
     </section>
 
     <section class="settings-list">
+      <RouterLink class="settings-item" to="/settings/categories">
+        <span class="item-icon">▤</span>
+        <span>
+          <strong>记账分类管理</strong>
+          <small>一级分类、二级子分类增删与拖拽排序</small>
+        </span>
+        <b>›</b>
+      </RouterLink>
       <RouterLink class="settings-item" to="/settings/import">
         <span class="item-icon">⇩</span>
         <span>
