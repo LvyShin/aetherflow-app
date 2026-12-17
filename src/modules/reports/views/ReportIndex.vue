@@ -1,12 +1,182 @@
 <script setup lang="ts">
-import ModulePlaceholder from '../../../shared/components/ModulePlaceholder.vue'
+import { computed, onMounted } from 'vue'
+import { storeToRefs } from 'pinia'
+import TransactionDetailSheet from '../../transactions/components/detail/TransactionDetailSheet.vue'
+import type { TransactionDraft, TransactionView } from '../../transactions/models/transaction'
+import { useTransactionDetailStore } from '../../transactions/stores/use_transaction_detail_store'
+import { useTransactionEditorStore } from '../../transactions/stores/use_transaction_editor_store'
+import { useTransactionStore } from '../../transactions/stores/use_transaction_store'
+import ReportCategoryDonut from '../components/ReportCategoryDonut.vue'
+import ReportCategoryDrilldown from '../components/ReportCategoryDrilldown.vue'
+import ReportCategoryRank from '../components/ReportCategoryRank.vue'
+import ReportPeriodBar from '../components/ReportPeriodBar.vue'
+import ReportSummaryCard from '../components/ReportSummaryCard.vue'
+import ReportTrendChart from '../components/ReportTrendChart.vue'
+import ReportYearCompare from '../components/ReportYearCompare.vue'
+import { useReportWorkspace } from '../composables/use_report_workspace'
+
+const store = useTransactionStore()
+const detailStore = useTransactionDetailStore()
+const editorStore = useTransactionEditorStore()
+const { transactions, accounts, categories, loading, error } = storeToRefs(store)
+const {
+  selectedTransaction,
+  saving: savingDetail,
+  error: detailError,
+} = storeToRefs(detailStore)
+
+const {
+  mode,
+  focus,
+  period,
+  selectedCategoryId,
+  snapshot,
+  drilldownTransactions,
+  selectedCategory,
+  setMode,
+  setFocus,
+  stepPeriod,
+  openCategory,
+  closeCategory,
+} = useReportWorkspace(transactions)
+
+const focusTotal = computed(() =>
+  focus.value === 'EXPENSE' ? snapshot.value.summary.expense : snapshot.value.summary.income,
+)
+
+const previousLabel = computed(() => snapshot.value.previousPeriod?.label ?? '上期')
+const displayAmount = (amount: number) => store.displayAmount(amount)
+
+onMounted(() => {
+  void store.initialize()
+})
+
+async function saveDetail(draft: TransactionDraft): Promise<void> {
+  try {
+    await detailStore.save(draft)
+  } catch {
+    // 错误由详情 Store 展示。
+  }
+}
+
+async function deleteDetail(): Promise<void> {
+  try {
+    await detailStore.remove()
+  } catch {
+    // 错误由详情 Store 展示。
+  }
+}
+
+function openFullEditor(transaction: TransactionView): void {
+  detailStore.close()
+  editorStore.openEdit(transaction)
+}
+
+function openDrilldownTransaction(transaction: TransactionView): void {
+  closeCategory()
+  detailStore.open(transaction)
+}
 </script>
 
 <template>
-  <ModulePlaceholder
-    description="周期聚合、趋势曲线、分类下钻和年份对比将在报表核心模块中完成。"
-    icon="📊"
-    next-milestone="报表统计与分类穿透"
-    title="收支报表"
-  />
+  <div class="report-page">
+    <ReportPeriodBar
+      :focus="focus"
+      :label="period.label"
+      :mode="mode"
+      @step="stepPeriod"
+      @update:focus="setFocus"
+      @update:mode="setMode"
+    />
+
+    <p v-if="error || detailError" class="form-error">{{ error || detailError }}</p>
+    <div v-if="loading" class="loading-state"><span />正在汇总本地账本…</div>
+
+    <template v-else>
+      <ReportSummaryCard
+        v-if="mode !== 'COMPARE'"
+        :focus="focus"
+        :previous-label="previousLabel"
+        :summary="snapshot.summary"
+      />
+
+      <ReportYearCompare
+        v-if="mode === 'COMPARE'"
+        :focus="focus"
+        :items="snapshot.yearCompare"
+      />
+
+      <template v-else>
+        <ReportTrendChart
+          :accent="focus === 'INCOME' ? 'income' : 'expense'"
+          :points="snapshot.trend"
+        />
+        <ReportCategoryDonut :items="snapshot.categories" :total="focusTotal" />
+        <ReportCategoryRank :items="snapshot.categories" @select="openCategory" />
+      </template>
+
+    </template>
+
+    <ReportCategoryDrilldown
+      :category="selectedCategory"
+      :display-amount="displayAmount"
+      :open="Boolean(selectedCategoryId && selectedCategory)"
+      :transactions="drilldownTransactions"
+      @close="closeCategory"
+      @select="openDrilldownTransaction"
+    />
+
+    <TransactionDetailSheet
+      v-if="selectedTransaction"
+      :accounts="accounts"
+      :categories="categories"
+      :saving="savingDetail"
+      :transaction="selectedTransaction"
+      @close="detailStore.close"
+      @delete="deleteDetail"
+      @edit="openFullEditor"
+      @save="saveDetail"
+    />
+  </div>
 </template>
+
+<style scoped>
+.report-page {
+  display: grid;
+  gap: 14px;
+  padding-bottom: 12px;
+}
+
+.loading-state {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 36px 12px;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.loading-state span {
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--line);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+.form-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(231, 79, 89, 0.08);
+  color: var(--danger);
+  font-size: 0.68rem;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+</style>

@@ -10,9 +10,9 @@
 
 > **开源定位**: 聚焦 GitHub 独立发布，主打 Android (APK / F-Droid) 与 iOS (IPA / TrollStore / AltStore) 免费分发，无广告、零订阅、端到端数据自决。
 
-## 当前里程碑：Phase 1 收尾（金额精度 + 备份）
+## 当前里程碑：Phase 2 报表核心
 
-已完成流水领域模型、SQLite 数据层、首页按日流水、账户筛选、金额隐私遮罩，以及新增、详情、在位修改、完整编辑和软删除闭环。微信/支付宝 XLSX、XLS 和 CSV 账单现已支持本地解析、预览、分类推断、自动去重和批量入账。金额统一按整数分存储与聚合；设置中心支持完整备份/恢复与流水 JSON 导出。报表、车主页面仍为占位入口。
+已完成流水领域模型、SQLite 数据层、首页按日流水、账户筛选、金额隐私遮罩，以及新增、详情、在位修改、完整编辑和软删除闭环。微信/支付宝账单导入、金额整数分、本地备份恢复均已可用。收支报表支持周/月/年/年份对比、汇总指标、走势、分类环图与排行下钻。车主页面仍为占位入口。
 
 数据在浏览器端使用 SQLite WASM 执行真实 SQL，并将数据库快照持久化到 IndexedDB。业务通过 `TransactionRepository` 与存储实现解耦，后续接入 Capacitor 原生 SQLite 时可复用领域层与页面。
 
@@ -39,7 +39,8 @@ pnpm build
 - `src/modules/bill_import`：微信/支付宝文件解析、分类推断、预览、去重和导入流程
 - `src/modules/accounts`：账户模型、默认数据和表结构
 - `src/modules/categories`：分类模型、默认分类树和表结构
-- `src/modules/reports|vehicle|settings`：独立业务模块
+- `src/modules/reports`：周期聚合、走势、分类排行与下钻
+- `src/modules/vehicle|settings`：独立业务模块
 - `src/modules/backup`：完整备份编解码、流水导出与恢复页
 - `src/router/modules`：按业务域注册的路由模块
 - `src/shared`：跨模块复用的库层组件、组合式函数与金额工具
