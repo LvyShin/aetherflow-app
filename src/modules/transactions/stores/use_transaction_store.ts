@@ -76,9 +76,10 @@ export const useTransactionStore = defineStore('transactions', () => {
     categories.value = await repository.listCategories()
   }
 
-  async function createTransaction(draft: TransactionDraft): Promise<void> {
-    await repository.createTransaction(draft)
+  async function createTransaction(draft: TransactionDraft): Promise<string> {
+    const id = await repository.createTransaction(draft)
     await refreshTransactions()
+    return id
   }
 
   async function updateTransaction(id: string, draft: TransactionDraft): Promise<void> {

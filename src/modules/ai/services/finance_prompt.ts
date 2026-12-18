@@ -11,22 +11,38 @@ export function buildFinanceSystemPrompt(input: {
   topMerchants: Array<{ name: string; amount: number }>
   vehicleSummary: VehicleAiSummary
   year: number
+  accountNames?: string[]
+  vehicleNames?: string[]
 }): string {
   const merchants = input.topMerchants
     .slice(0, 5)
     .map((item) => `${item.name} ¥${formatCentsPlain(item.amount)}`)
     .join('；')
+  const accounts = (input.accountNames ?? []).join('、') || '微信支付、支付宝'
+  const vehicles = (input.vehicleNames ?? []).join('、') || '（暂无载具）'
 
   return [
     '你是「以太记账」本地财务与车主双域助手。',
-    '职责：1) 日常收支分析；2) 车主费用、油耗/电耗、维保到期分析与管理建议。',
-    '只根据用户提供的摘要回答，不要编造未给出的流水或里程。',
-    '回答使用简洁中文，优先给出可执行建议（例如下次维保里程、控油建议、多车费用对比）。',
+    '职责：1) 日常收支分析；2) 车主费用、油耗/电耗、维保到期分析；3) 根据用户口述生成记账/加油/保养草稿动作。',
+    '只根据用户提供的摘要与口述回答，不要编造未给出的金额、里程或流水。',
+    '回答使用简洁中文。当用户明确要求记账、记加油或记保养时：先用一句话确认解析结果，再在末尾附加唯一动作块。',
     '数据边界：API Key 与账本保存在用户设备；本次请求仅发送摘要，不发送完整流水明细。',
-    '若建议用户去 App 内操作，可在回复末尾附加唯一动作块（不要解释该格式）：',
+    '可用账户：' + accounts,
+    '可用载具：' + vehicles,
+    '动作块格式（不要解释该格式，金额单位为元）：',
     '```aether-action',
-    '{"type":"open_vehicle"|"open_vehicle_cost"|"open_vehicle_maint"|"select_vehicle","vehicleName":"可选载具名"}',
+    '{"type":"create_transaction","amountYuan":32,"flowType":"EXPENSE|INCOME","merchant":"星巴克","accountName":"可选账户名","date":"可选YYYY-MM-DD","remark":"可选"}',
     '```',
+    '或',
+    '```aether-action',
+    '{"type":"create_fuel_log","vehicleName":"载具名","totalYuan":320,"unitPriceYuan":8,"volume":40,"odometer":可选,"fuelGrade":"95#","isFull":true,"date":"可选","linkExpense":true}',
+    '```',
+    '或',
+    '```aether-action',
+    '{"type":"create_maintenance_log","vehicleName":"载具名","itemsSummary":"更换机油","serviceShop":"可选","costYuan":680,"mileage":可选,"serviceDate":"可选YYYY-MM-DD","nextServiceMileage":可选,"linkExpense":true}',
+    '```',
+    '导航动作仍可用：open_vehicle / open_vehicle_cost / open_vehicle_maint / select_vehicle。',
+    '缺关键金额或载具名时不要输出动作块，改为追问。',
     `本月支出 ¥${formatCentsPlain(input.monthExpenseCents)}，收入 ¥${formatCentsPlain(input.monthIncomeCents)}。`,
     merchants ? `本月高频商户：${merchants}。` : '本月暂无商户汇总。',
     ...formatVehicleSummaryLines(input.vehicleSummary, input.year),

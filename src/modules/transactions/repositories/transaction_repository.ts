@@ -11,7 +11,7 @@ export interface TransactionRepository {
   listAccounts(): Promise<AccountEntity[]>
   listCategories(): Promise<CategoryEntity[]>
   listTransactions(): Promise<TransactionView[]>
-  createTransaction(draft: TransactionDraft): Promise<void>
+  createTransaction(draft: TransactionDraft): Promise<string>
   importTransactions(drafts: TransactionDraft[], batchId: string): Promise<TransactionImportResult>
   updateTransaction(id: string, draft: TransactionDraft): Promise<void>
   deleteTransaction(id: string): Promise<void>

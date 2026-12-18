@@ -115,9 +115,10 @@ export class SqliteTransactionRepository implements TransactionRepository {
     return rows.map(mapTransactionRow)
   }
 
-  async createTransaction(draft: TransactionDraft): Promise<void> {
+  async createTransaction(draft: TransactionDraft): Promise<string> {
     const transaction = normalizeTransactionDraft(draft)
     const now = Date.now()
+    const id = crypto.randomUUID()
     this.getDatabase().run(
       `INSERT INTO transactions (
         id, account_id, category_id, amount, flow_type, transacted_at,
@@ -125,7 +126,7 @@ export class SqliteTransactionRepository implements TransactionRepository {
         external_id, import_batch_id, created_at, updated_at, version, is_deleted
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0)`,
       [
-        crypto.randomUUID(),
+        id,
         transaction.accountId,
         transaction.categoryId,
         transaction.amount,
@@ -143,6 +144,7 @@ export class SqliteTransactionRepository implements TransactionRepository {
       ],
     )
     await this.persist()
+    return id
   }
 
   async importTransactions(

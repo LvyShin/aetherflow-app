@@ -3,13 +3,14 @@ import { nextTick, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import BaseSheet from '../../../shared/components/BaseSheet.vue'
 import AppIcon from '../../../shared/components/AppIcon.vue'
-import { useAiStore, VEHICLE_QUICK_PROMPTS } from '../stores/use_ai_store'
+import { useAiStore, VEHICLE_QUICK_PROMPTS, WRITE_QUICK_PROMPTS } from '../stores/use_ai_store'
 
 const aiStore = useAiStore()
 const {
   chatOpen,
   messages,
   chatting,
+  applying,
   error,
   pendingAction,
   pendingActionLabel,
@@ -50,6 +51,17 @@ async function askQuick(prompt: string): Promise<void> {
       </button>
     </header>
 
+    <div class="quick-row" aria-label="记账快捷提问">
+      <button
+        v-for="prompt in WRITE_QUICK_PROMPTS"
+        :key="prompt"
+        type="button"
+        :disabled="chatting"
+        @click="askQuick(prompt)"
+      >
+        {{ prompt }}
+      </button>
+    </div>
     <div class="quick-row" aria-label="车主快捷提问">
       <button
         v-for="prompt in VEHICLE_QUICK_PROMPTS"
@@ -76,10 +88,17 @@ async function askQuick(prompt: string): Promise<void> {
     </div>
 
     <div v-if="pendingAction" class="action-bar">
-      <span>建议操作：{{ pendingActionLabel }}</span>
+      <span>待确认：{{ pendingActionLabel }}</span>
       <div>
-        <button type="button" @click="aiStore.dismissPendingAction()">忽略</button>
-        <button class="primary" type="button" @click="aiStore.applyPendingAction()">执行</button>
+        <button :disabled="applying" type="button" @click="aiStore.dismissPendingAction()">忽略</button>
+        <button
+          class="primary"
+          type="button"
+          :disabled="applying"
+          @click="aiStore.applyPendingAction()"
+        >
+          {{ applying ? '写入中…' : '确认写入' }}
+        </button>
       </div>
     </div>
 
@@ -88,7 +107,7 @@ async function askQuick(prompt: string): Promise<void> {
         v-model="draft"
         :disabled="chatting"
         maxlength="500"
-        placeholder="例如：昂科威维保到期了吗？今年油费多少？"
+        placeholder="例如：记一笔 50 元午餐 / 昂科威加了 300 元油"
         type="text"
       />
       <button :disabled="chatting || !draft.trim()" type="submit">发送</button>

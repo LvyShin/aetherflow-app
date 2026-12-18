@@ -5,7 +5,13 @@ import { useSettingsStore } from '../../settings/stores/use_settings_store'
 import { useTransactionStore } from '../../transactions/stores/use_transaction_store'
 import { useVehicleStore } from '../../vehicle/stores/use_vehicle_store'
 import type { AiAction } from '../services/ai_actions'
-import { describeAiAction, extractAiAction } from '../services/ai_actions'
+import { describeAiAction, extractAiAction, isWriteAiAction } from '../services/ai_actions'
+import {
+  buildFuelPayloadFromAction,
+  buildMaintenancePayloadFromAction,
+  buildTransactionDraftFromAction,
+  matchVehicleByName,
+} from '../services/ai_write_executor'
 import type { AiChatMessage, AiProbeResult } from '../models/ai'
 import { buildFinanceSystemPrompt, summarizeTransactionsForAi } from '../services/finance_prompt'
 import { chatWithAi, probeAiConnection } from '../services/openai_compatible_client'
@@ -18,6 +24,12 @@ export const VEHICLE_QUICK_PROMPTS = [
   '给我一份本月车主费用复盘',
 ] as const
 
+export const WRITE_QUICK_PROMPTS = [
+  '记一笔支出 32 元 星巴克咖啡',
+  '帮我记加油：昂科威 加了 320 元 95号 单价 8 元',
+  '记保养：昂科威 更换机油机滤 花费 680 元',
+] as const
+
 export const useAiStore = defineStore('ai', () => {
   const settingsStore = useSettingsStore()
   const transactionStore = useTransactionStore()
@@ -25,6 +37,7 @@ export const useAiStore = defineStore('ai', () => {
   const chatOpen = ref(false)
   const probing = ref(false)
   const chatting = ref(false)
+  const applying = ref(false)
   const lastProbe = ref<AiProbeResult | null>(null)
   const messages = ref<AiChatMessage[]>([])
   const pendingAction = ref<AiAction | null>(null)
@@ -40,7 +53,7 @@ export const useAiStore = defineStore('ai', () => {
         id: crypto.randomUUID(),
         role: 'assistant',
         content:
-          '你好，我是以太记账助手，可分析日常收支，也能帮你看车主费用、油耗/电耗和维保到期。直接提问，或点下方快捷问题。',
+          '你好，我是以太记账助手。可以分析收支与车主数据，也能根据口述生成记账、加油、保养草稿（确认后才写入）。',
         createdAt: Date.now(),
       })
     }
@@ -87,7 +100,6 @@ export const useAiStore = defineStore('ai', () => {
       await settingsStore.initialize()
       await transactionStore.initialize()
       await vehicleStore.initialize()
-      // 确保 AI 拿到全车补能/维保摘要
       if (vehicleStore.vehicles.length > 0) {
         await vehicleStore.selectAllVehicles()
       }
@@ -105,6 +117,8 @@ export const useAiStore = defineStore('ai', () => {
         ...ledgerSummary,
         vehicleSummary,
         year,
+        accountNames: transactionStore.accounts.map((item) => item.name),
+        vehicleNames: vehicleStore.vehicles.map((item) => item.name),
       })
       const history = messages.value
         .filter((item) => item.role !== 'system')
@@ -143,35 +157,110 @@ export const useAiStore = defineStore('ai', () => {
 
   async function applyPendingAction(): Promise<void> {
     const action = pendingAction.value
-    if (!action) return
+    if (!action || applying.value) return
+    applying.value = true
     pendingAction.value = null
     pendingActionLabel.value = ''
-    chatOpen.value = false
+    try {
+      if (isWriteAiAction(action)) {
+        const resultText = await executeWriteAction(action)
+        messages.value.push({
+          id: crypto.randomUUID(),
+          role: 'assistant',
+          content: resultText,
+          createdAt: Date.now(),
+        })
+        return
+      }
 
+      chatOpen.value = false
+      await vehicleStore.initialize()
+      if (action.type === 'select_vehicle') {
+        const matched = matchVehicleByName(vehicleStore.vehicles, action.vehicleName)
+        if (matched) await vehicleStore.selectVehicle(matched.id)
+        vehicleStore.setSubView('COST')
+        await router.push('/vehicle')
+        return
+      }
+      if (action.type === 'open_vehicle_maint') {
+        vehicleStore.setSubView('MAINT')
+        await router.push('/vehicle')
+        return
+      }
+      if (action.type === 'open_vehicle_cost') {
+        vehicleStore.setSubView('COST')
+        await router.push('/vehicle')
+        return
+      }
+      await router.push('/vehicle')
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : '执行失败'
+      error.value = message
+      messages.value.push({
+        id: crypto.randomUUID(),
+        role: 'assistant',
+        content: `执行失败：${message}`,
+        createdAt: Date.now(),
+      })
+    } finally {
+      applying.value = false
+    }
+  }
+
+  async function executeWriteAction(action: AiAction): Promise<string> {
+    await transactionStore.initialize()
     await vehicleStore.initialize()
-    if (action.type === 'select_vehicle') {
-      const matched = vehicleStore.vehicles.find(
-        (item) =>
-          item.name === action.vehicleName ||
-          item.name.includes(action.vehicleName) ||
-          action.vehicleName.includes(item.name),
-      )
-      if (matched) await vehicleStore.selectVehicle(matched.id)
-      vehicleStore.setSubView('COST')
-      await router.push('/vehicle')
-      return
+
+    if (action.type === 'create_transaction') {
+      const draft = buildTransactionDraftFromAction(action, transactionStore.accounts)
+      await transactionStore.createTransaction(draft)
+      return `已记账：${action.flowType === 'INCOME' ? '收入' : '支出'} ¥${action.amountYuan.toFixed(2)} · ${action.merchant}`
     }
-    if (action.type === 'open_vehicle_maint') {
-      vehicleStore.setSubView('MAINT')
-      await router.push('/vehicle')
-      return
+
+    if (action.type === 'create_fuel_log') {
+      const vehicle = matchVehicleByName(vehicleStore.vehicles, action.vehicleName)
+      if (!vehicle) throw new Error(`未找到载具「${action.vehicleName}」，请先在车主页添加`)
+      await vehicleStore.selectVehicle(vehicle.id)
+      const payload = buildFuelPayloadFromAction(action, vehicle)
+      let transactionId: string | null = null
+      if (payload.expenseDraft) {
+        transactionId = await transactionStore.createTransaction(payload.expenseDraft)
+      }
+      await vehicleStore.createFuelLog({
+        fuelDate: payload.fuelDate,
+        odometer: payload.odometer,
+        volume: payload.volume,
+        unitPrice: payload.unitPrice,
+        totalAmount: payload.totalAmount,
+        fuelGrade: payload.fuelGrade,
+        isFull: payload.isFull,
+        transactionId,
+      })
+      return `已记录加油：${vehicle.name} ¥${action.totalYuan.toFixed(2)} · ${payload.volume} ${vehicle.fuelUnit}（${payload.fuelGrade}）${payload.expenseDraft ? '，并已联动支出流水' : ''}`
     }
-    if (action.type === 'open_vehicle_cost') {
-      vehicleStore.setSubView('COST')
-      await router.push('/vehicle')
-      return
+
+    if (action.type === 'create_maintenance_log') {
+      const vehicle = matchVehicleByName(vehicleStore.vehicles, action.vehicleName)
+      if (!vehicle) throw new Error(`未找到载具「${action.vehicleName}」，请先在车主页添加`)
+      await vehicleStore.selectVehicle(vehicle.id)
+      const payload = buildMaintenancePayloadFromAction(action, vehicle)
+      if (payload.expenseDraft) {
+        await transactionStore.createTransaction(payload.expenseDraft)
+      }
+      await vehicleStore.createMaintenanceLog({
+        serviceDate: payload.serviceDate,
+        mileage: payload.mileage,
+        serviceShop: payload.serviceShop,
+        itemsSummary: payload.itemsSummary,
+        cost: payload.cost,
+        nextServiceMileage: payload.nextServiceMileage,
+      })
+      const costText =
+        action.costYuan != null ? ` ¥${action.costYuan.toFixed(2)}` : ''
+      return `已记录保养：${vehicle.name}${costText} · ${payload.itemsSummary}${payload.expenseDraft ? '，并已联动支出流水' : ''}`
     }
-    await router.push('/vehicle')
+
+    throw new Error('不支持的写入动作')
   }
 
   function dismissPendingAction(): void {
@@ -189,6 +278,7 @@ export const useAiStore = defineStore('ai', () => {
     chatOpen,
     probing,
     chatting,
+    applying,
     lastProbe,
     messages,
     pendingAction,
