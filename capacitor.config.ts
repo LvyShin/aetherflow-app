@@ -15,6 +15,9 @@ const config: CapacitorConfig = {
     StatusBar: {
       style: 'DEFAULT',
     },
+    LocalNotifications: {
+      iconColor: '#2F6BFF',
+    },
   },
 }
 

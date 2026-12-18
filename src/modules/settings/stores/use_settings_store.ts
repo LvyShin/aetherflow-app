@@ -16,6 +16,7 @@ import type {
   FeatureSettings,
   NotificationSettings,
 } from '../models/settings'
+import { syncLocalNotifications } from '../../auto_accounting/services/local_notification_scheduler'
 import { SqliteSettingsRepository } from '../repositories/sqlite_settings_repository'
 
 const repository = new SqliteSettingsRepository()
@@ -30,6 +31,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const loading = ref(false)
   const error = ref('')
   let initialized = false
+  let notificationsSynced = false
 
   const autoAccountingDays = computed(() => {
     if (!autoAccounting.value.enabled) return 0
@@ -64,6 +66,10 @@ export const useSettingsStore = defineStore('settings', () => {
         transactionStore.togglePrivacy()
       }
       initialized = true
+      if (!notificationsSynced) {
+        notificationsSynced = true
+        void syncLocalNotifications(notifications.value)
+      }
     } catch (reason) {
       error.value = reason instanceof Error ? reason.message : '设置初始化失败'
     } finally {
@@ -102,6 +108,7 @@ export const useSettingsStore = defineStore('settings', () => {
   ): Promise<void> {
     notifications.value = { ...notifications.value, ...patch }
     await persist()
+    await syncLocalNotifications(notifications.value)
   }
 
   async function patchFeatures(patch: Partial<FeatureSettings>): Promise<void> {

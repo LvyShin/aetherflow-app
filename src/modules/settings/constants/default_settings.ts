@@ -64,31 +64,31 @@ export const AUTO_ACCOUNTING_CHANNELS: Array<{
   {
     id: 'sms',
     label: '短信通知',
-    description: '解析交易短信中的收支信息并自动记录账单（需原生能力）',
+    description: 'Android 解析银行交易短信并自动入账（需短信权限）',
   },
   {
     id: 'wechat',
     label: '微信',
-    description: '解析微信账单并自动记录（代扣及免密支付暂不支持）',
+    description: 'Android 监听微信支付通知并自动入账（需通知使用权）',
   },
   {
     id: 'alipay',
     label: '支付宝',
-    description: '解析支付宝账单信息并自动记录账单',
+    description: 'Android 监听支付宝支付通知并自动入账',
   },
   {
     id: 'unionpay',
     label: '云闪付',
-    description: '解析云闪付账单并自动记录',
+    description: 'Android 监听云闪付通知并自动入账',
   },
   {
     id: 'jd',
     label: '京东',
-    description: '解析京东账单并自动记录',
+    description: 'Android 监听京东支付通知并自动入账',
   },
   {
     id: 'meituan',
     label: '美团',
-    description: '解析美团账单并自动记录',
+    description: 'Android 监听美团支付通知并自动入账',
   },
 ]

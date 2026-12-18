@@ -7,6 +7,7 @@ import BottomNavigation from './shared/components/BottomNavigation.vue'
 import { useAppToast } from './shared/composables/use_app_toast'
 import AiChatSheet from './modules/ai/components/AiChatSheet.vue'
 import FloatingAiFab from './modules/ai/components/FloatingAiFab.vue'
+import { startNativeIntegrations } from './modules/auto_accounting/services/auto_accounting_runtime'
 import { useSettingsStore } from './modules/settings/stores/use_settings_store'
 import TransactionEditorSheet from './modules/transactions/components/editor/TransactionEditorSheet.vue'
 import { useTransactionEditorStore } from './modules/transactions/stores/use_transaction_editor_store'
@@ -21,7 +22,7 @@ const toast = useAppToast()
 
 onMounted(() => {
   void transactionStore.initialize()
-  void settingsStore.initialize()
+  void settingsStore.initialize().then(() => startNativeIntegrations())
 })
 
 async function saveTransaction(draft: Parameters<typeof editorStore.save>[0]): Promise<void> {

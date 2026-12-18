@@ -104,7 +104,8 @@ CI 的 iOS Job 默认 `CODE_SIGNING_ALLOWED=NO`，仅生成可用于侧载加工
 
 - **数据层**：Capacitor WebView 内继续使用 sql.js + IndexedDB 快照；与浏览器同源逻辑，避免双库。
 - **备份导出**：原生端走 Filesystem + Share；浏览器仍为下载文件。
-- **短信/支付自动记账监听**：设置中已保留偏好，真正系统监听需后续原生权限与插件扩展。
+- **短信/支付自动记账监听**：Android 已接入 NotificationListener + SMS Receiver；需用户授予通知使用权 / 短信权限。解析与入账在端侧完成，经 `externalId` 去重。iOS 暂不支持系统通知监听。
+- **本地系统推送**：`@capacitor/local-notifications` 按设置调度每日提醒与日/周/月/年报通知。
 
 ## 5. 版本与发布清单
 

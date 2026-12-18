@@ -24,7 +24,7 @@
 - 已接入 Capacitor：Android 工程、原生 Filesystem/Share 备份导出、CI/Release 流水线与免商店分发说明。
 - 当前版本可用于本地开发、Web 验收与 Android 侧载验证；iOS 工程需在具备 CocoaPods 的环境生成。
 
-按 `code_artifact.md` 的五阶段路线图，Phase 1–4 主体完成，整体功能范围约完成 88%。
+按 `code_artifact.md` 的五阶段路线图，Phase 1–4 主体完成（含 Android 自动记账监听与本地推送），整体功能范围约完成 90%。
 
 ## 二、当前工程基线
 
@@ -108,7 +108,7 @@ src/
 | 凭证图片 | 占位 | 详情页入口存在，附件持久化未实现 |
 | 预算 | 已完成基础版 | 月度预算本地持久化，首页进度条入口 |
 | 数据导出/备份 | 已完成 | 完整备份 JSON（含快照）+ 流水 JSON 导出 + 一键恢复 |
-| 自动记账/通知 | 已完成偏好层 | Web 端保存渠道与提醒偏好；原生监听待 Phase 4 |
+| 自动记账/通知 | 已完成 Android 原生 | 通知监听 + 短信入账 + 本地推送调度；Web 仅偏好 |
 | AI 财务助手 | 已完成基础版 | 六厂商矩阵、连通探测、悬浮球对话、端侧 Key |
 | Capacitor/原生工程 | 已完成基础版 | Capacitor 7 + Android 工程；WebView 内 sql.js；Filesystem/Share |
 | CI/CD 与 APK/IPA | 已完成基础版 | CI 质量门禁 + Tag 触发 Android APK / iOS 未签名 IPA 流水线 |
@@ -225,6 +225,14 @@ src/
 - CI：`.github/workflows/ci.yml`；Release：`release-native.yml`（Tag `v*`）。
 - 分发说明：`DISTRIBUTION.md`（F-Droid / TrollStore / AltStore）。
 
+### 4.12 短信/支付监听与系统推送
+
+- 自研 Capacitor 插件 `AutoAccounting`：`NotificationListenerService`（微信/支付宝/云闪付/京东/美团）+ `SmsPaymentReceiver`。
+- TS 领域层：`payment_parser` 解析金额/收支/商户，`externalId` 去重后 `importTransactions` 入账。
+- 设置页：通知使用权 / 短信权限引导；渠道开关门控。
+- `@capacitor/local-notifications`：每日记账提醒 + 日/周/月/年报本地调度。
+- 限制：iOS 暂不支持系统通知监听；短信权限不适合上架应用商店时需评估侧载策略。
+
 ### 5.1 当前质量门禁
 
 2026-12-18 执行结果：
@@ -307,7 +315,7 @@ src/
 
 ### Phase 3：设置与 AI
 
-1. ~~自动记账渠道、通知和周期报告~~（偏好已落地；原生监听/推送待 Phase 4）
+1. ~~自动记账渠道、通知和周期报告~~（偏好 + Android 原生监听/本地推送已落地）
 2. ~~功能开关、预算、隐私和备份设置~~（已完成）
 3. ~~DeepSeek、OpenAI、Gemini、Moonshot、智谱 GLM、Ollama 配置~~（已完成）
 4. ~~模型连通性检测和财务问答~~（已完成）
@@ -319,6 +327,7 @@ src/
 2. ~~配置 Android/iOS 构建与签名~~（Android 工程已入库；iOS 在 CocoaPods/CI 环境生成；签名靠 Secrets）
 3. ~~GitHub Actions 自动生成 APK/IPA 和 Release~~（已完成）
 4. ~~完成 F-Droid、TrollStore、AltStore 分发说明~~（见 `DISTRIBUTION.md`）
+5. ~~短信/支付通知监听与本地系统推送~~（Android 已落地；见 4.12）
 
 ### Phase 5：多端同步（下一阶段）
 

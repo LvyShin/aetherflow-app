@@ -1,33 +1,40 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import SettingsToggleRow from '../components/SettingsToggleRow.vue'
 import { useSettingsStore } from '../stores/use_settings_store'
+import {
+  ensureNotificationPermission,
+  syncLocalNotifications,
+} from '../../auto_accounting/services/local_notification_scheduler'
+import { isNativePlatform } from '../../../shared/platform/native_runtime'
 
 const store = useSettingsStore()
 const { notifications } = storeToRefs(store)
+const permissionHint = ref('')
 
 onMounted(() => {
   void store.initialize()
 })
 
-async function requestBrowserPermission(): Promise<void> {
-  if (typeof Notification === 'undefined') {
-    globalThis.alert('当前浏览器不支持系统通知')
+async function requestPushPermission(): Promise<void> {
+  const granted = await ensureNotificationPermission()
+  if (!granted) {
+    permissionHint.value = '未获得通知权限，可稍后在系统设置中开启。'
     return
   }
-  const permission = await Notification.requestPermission()
-  globalThis.alert(
-    permission === 'granted'
-      ? '已获得浏览器通知权限。完整推送将在原生版接入。'
-      : '未获得通知权限，可稍后在浏览器设置中开启。',
-  )
+  await syncLocalNotifications(notifications.value)
+  permissionHint.value = isNativePlatform()
+    ? '已获得系统通知权限，本地提醒已按偏好调度。'
+    : '已获得浏览器通知权限。定时提醒仅在 Android / iOS App 中可靠调度。'
 }
 </script>
 
 <template>
   <div class="page">
-    <p class="hint">开启后，将按偏好提醒记账（Web 版先保存设置，原生推送在 Phase 4）</p>
+    <p class="hint">
+      开启后将按偏好调度本地系统通知（每日提醒与周期账单）。Android / iOS 使用本地推送；Web 仅保存偏好。
+    </p>
 
     <section class="list-card">
       <SettingsToggleRow
@@ -50,35 +57,36 @@ async function requestBrowserPermission(): Promise<void> {
       </label>
     </section>
 
-    <p class="hint">周期账单提醒（仅在有账单时推送）</p>
+    <p class="hint">周期账单提醒</p>
     <section class="list-card">
       <SettingsToggleRow
         :model-value="notifications.dailyReportEnabled"
-        description="可在每日上午收到记账日报分析，帮您核对前一日收支"
+        description="每日上午 9:00 提醒查看记账日报"
         title="记账日报分析"
         @update:model-value="(value) => store.patchNotifications({ dailyReportEnabled: value })"
       />
       <SettingsToggleRow
         :model-value="notifications.weeklyReportEnabled"
-        description="开启后，您将在每周一上午接收记账周报"
+        description="每周一上午 9:00 提醒查看周报"
         title="记账周报"
         @update:model-value="(value) => store.patchNotifications({ weeklyReportEnabled: value })"
       />
       <SettingsToggleRow
         :model-value="notifications.monthlyReportEnabled"
-        description="开启后，您将在每月 1 号上午接收记账月报"
+        description="每月 1 号上午 9:00 提醒查看月报"
         title="记账月报"
         @update:model-value="(value) => store.patchNotifications({ monthlyReportEnabled: value })"
       />
       <SettingsToggleRow
         :model-value="notifications.yearlyReportEnabled"
-        description="开启后，您将在每年 1 月 1 号接收记账年报"
+        description="每年 1 月 1 日上午提醒查看年报"
         title="记账年报"
         @update:model-value="(value) => store.patchNotifications({ yearlyReportEnabled: value })"
       />
     </section>
 
-    <button class="ghost" type="button" @click="requestBrowserPermission">申请浏览器通知权限</button>
+    <button class="ghost" type="button" @click="requestPushPermission">申请系统通知权限</button>
+    <p v-if="permissionHint" class="hint">{{ permissionHint }}</p>
   </div>
 </template>
 
@@ -93,6 +101,7 @@ async function requestBrowserPermission(): Promise<void> {
   padding: 0 6px;
   color: var(--muted);
   font-size: 0.62rem;
+  line-height: 1.5;
 }
 
 .list-card {
