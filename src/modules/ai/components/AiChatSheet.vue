@@ -29,6 +29,7 @@ watch(
 
 async function submit(): Promise<void> {
   const text = draft.value
+  if (!text.trim() || chatting.value) return
   draft.value = ''
   await aiStore.sendMessage(text)
 }
@@ -36,6 +37,13 @@ async function submit(): Promise<void> {
 async function askQuick(prompt: string): Promise<void> {
   if (chatting.value) return
   await aiStore.sendMessage(prompt)
+}
+
+function onComposerKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault()
+    void submit()
+  }
 }
 </script>
 
@@ -103,14 +111,18 @@ async function askQuick(prompt: string): Promise<void> {
     </div>
 
     <form class="composer" @submit.prevent="submit">
-      <input
+      <textarea
         v-model="draft"
         :disabled="chatting"
-        maxlength="500"
+        maxlength="800"
         placeholder="例如：记一笔 50 元午餐 / 昂科威加了 300 元油"
-        type="text"
+        rows="6"
+        @keydown="onComposerKeydown"
       />
-      <button :disabled="chatting || !draft.trim()" type="submit">发送</button>
+      <div class="composer-actions">
+        <small>Enter 发送 · Shift+Enter 换行</small>
+        <button :disabled="chatting || !draft.trim()" type="submit">发送</button>
+      </div>
     </form>
   </BaseSheet>
 </template>
@@ -183,7 +195,7 @@ small,
 .messages {
   display: grid;
   gap: 8px;
-  max-height: 42vh;
+  max-height: 28vh;
   margin-bottom: 12px;
   overflow-y: auto;
 }
@@ -251,22 +263,43 @@ small,
 
 .composer {
   display: grid;
-  grid-template-columns: 1fr auto;
   gap: 8px;
 }
 
-input {
+textarea {
+  display: block;
   width: 100%;
-  padding: 11px 12px;
+  min-height: 168px;
+  max-height: 240px;
+  padding: 14px 14px;
+  resize: vertical;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--surface);
   color: var(--text);
-  font-size: 0.8rem;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  box-sizing: border-box;
+}
+
+textarea:disabled {
+  opacity: 0.65;
+}
+
+.composer-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.composer-actions small {
+  font-size: 0.62rem;
 }
 
 button[type='submit'] {
-  min-width: 72px;
+  min-width: 84px;
+  min-height: 42px;
   border: 0;
   border-radius: 12px;
   background: var(--primary);
