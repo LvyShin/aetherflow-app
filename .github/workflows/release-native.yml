@@ -45,7 +45,7 @@ jobs:
             "dist-native/AetherFlow-${GITHUB_REF_NAME}-release-unsigned.apk" \
             || cp android/app/build/outputs/apk/release/*.apk \
             "dist-native/AetherFlow-${GITHUB_REF_NAME}-release-unsigned.apk"
-      - name: Sign release APK (optional)
+      - name: Sign & verify release APK (optional)
         if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -53,15 +53,26 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/aetherflow.jks
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
-            --ks /tmp/aetherflow.jks \
-            --ks-key-alias "$ANDROID_KEY_ALIAS" \
-            --ks-pass "pass:$ANDROID_KEYSTORE_PASSWORD" \
-            --key-pass "pass:$ANDROID_KEY_PASSWORD" \
-            --out "dist-native/AetherFlow-${GITHUB_REF_NAME}.apk" \
+          set -euo pipefail
+          KEYSTORE_TMP="$(mktemp /tmp/aetherflow-XXXXXX.jks)"
+          ALIGNED_TMP="$(mktemp /tmp/aetherflow-aligned-XXXXXX.apk)"
+          trap 'rm -f "$KEYSTORE_TMP" "$ALIGNED_TMP"' EXIT
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_TMP"
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/zipalign" -f -p 4 \
             "dist-native/AetherFlow-${GITHUB_REF_NAME}-release-unsigned.apk" \
-            || echo "Signing skipped or build-tools path mismatch"
+            "$ALIGNED_TMP"
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks "$KEYSTORE_TMP" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" \
+            --key-pass "env:ANDROID_KEY_PASSWORD" \
+            --out "dist-native/AetherFlow-${GITHUB_REF_NAME}.apk" \
+            "$ALIGNED_TMP"
+          "$BUILD_TOOLS/apksigner" verify --verbose "dist-native/AetherFlow-${GITHUB_REF_NAME}.apk"
+      - name: Generate SHA-256 checksums
+        run: |
+          (cd dist-native && sha256sum *.apk > SHA256SUMS.txt)
       - uses: softprops/action-gh-release@v2
         with:
           files: dist-native/*

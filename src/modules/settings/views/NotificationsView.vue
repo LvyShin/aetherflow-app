@@ -12,12 +12,12 @@ onMounted(() => {
 })
 
 async function requestBrowserPermission(): Promise<void> {
-  if (!('Notification' in window)) {
-    window.alert('当前浏览器不支持系统通知')
+  if (typeof Notification === 'undefined') {
+    globalThis.alert('当前浏览器不支持系统通知')
     return
   }
   const permission = await Notification.requestPermission()
-  window.alert(
+  globalThis.alert(
     permission === 'granted'
       ? '已获得浏览器通知权限。完整推送将在原生版接入。'
       : '未获得通知权限，可稍后在浏览器设置中开启。',

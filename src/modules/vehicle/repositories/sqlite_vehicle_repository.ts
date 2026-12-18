@@ -1,3 +1,4 @@
+import type { SqlValue } from 'sql.js'
 import { SharedSqliteSession } from '../../../database/sqlite/shared_sqlite_session'
 import type { SqliteDatabase } from '../../../database/sqlite/sqlite_database'
 import { VEHICLE_SCHEMA_SQL } from '../database/schema'
@@ -338,7 +339,7 @@ export class SqliteVehicleRepository implements VehicleRepository {
     return new VehicleSeedService(database).seed()
   }
 
-  private queryFuelLogs(sql: string, params: unknown[] = []): FuelLogEntity[] {
+  private queryFuelLogs(sql: string, params: SqlValue[] = []): FuelLogEntity[] {
     const rows = this.getDatabase().query<{
       id: string
       vehicle_id: string
@@ -371,7 +372,7 @@ export class SqliteVehicleRepository implements VehicleRepository {
     }))
   }
 
-  private queryMaintenanceLogs(sql: string, params: unknown[] = []): MaintenanceLogEntity[] {
+  private queryMaintenanceLogs(sql: string, params: SqlValue[] = []): MaintenanceLogEntity[] {
     const rows = this.getDatabase().query<{
       id: string
       vehicle_id: string

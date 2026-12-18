@@ -14,7 +14,8 @@
     "cap:ios": "cap open ios",
     "build:android": "pnpm build && cap sync android",
     "build:ios": "pnpm build && cap sync ios",
-    "native:prepare": "pnpm build && cap sync"
+    "native:prepare": "pnpm build && cap sync",
+    "apk:release": "bash scripts/build_android_release.sh"
   },
   "dependencies": {
     "@capacitor/app": "^7.1.2",

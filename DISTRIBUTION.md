@@ -30,7 +30,34 @@ npx cap sync
 | `AetherFlow-vX.Y.Z-release-unsigned.apk` | 未签名正式包 |
 | `AetherFlow-vX.Y.Z.apk` | 已签名正式包（需配置 GitHub Secrets） |
 
-### 2.2 GitHub Actions 签名 Secrets（可选）
+### 2.2 本地正式包签名
+
+1. 在仓库外部目录生成发布证书（务必备份，丢失后无法覆盖升级）：
+
+```bash
+mkdir -p ~/.aetherflow-keys
+keytool -genkeypair -v \
+  -keystore ~/.aetherflow-keys/aetherflow-release.jks \
+  -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 \
+  -alias aetherflow
+```
+
+2. 一键构建、对齐、签名并生成 SHA-256：
+
+```bash
+pnpm apk:release -- -v v1.0.0 -k ~/.aetherflow-keys/aetherflow-release.jks -a aetherflow
+```
+
+3. 也可在本地创建 `android/keystore.properties`（已被 `.gitignore` 忽略），让 `./gradlew assembleRelease` 自动签名：
+
+```properties
+storeFile=/Users/<你的用户名>/.aetherflow-keys/aetherflow-release.jks
+storePassword=<你的证书库密码>
+keyAlias=aetherflow
+keyPassword=<你的密钥密码>
+```
+
+### 2.3 GitHub Actions 签名 Secrets（可选）
 
 - `ANDROID_KEYSTORE_BASE64`：jks/keystore 的 base64
 - `ANDROID_KEYSTORE_PASSWORD`
@@ -44,7 +71,7 @@ git tag v1.3.0
 git push origin v1.3.0
 ```
 
-### 2.3 F-Droid 社区源（建议流程）
+### 2.4 F-Droid 社区源（建议流程）
 
 1. 保证仓库开源、可复现构建（本仓库 `pnpm build && cap sync android && ./gradlew assembleRelease`）。
 2. 准备 `metadata` 描述与截图，提交至 F-Droid Data 或自建仓库。
