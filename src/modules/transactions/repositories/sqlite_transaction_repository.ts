@@ -22,6 +22,7 @@ import {
   type LedgerEvidence, type ReconciliationBatch, type ReconciliationReview,
 } from '../services/reconciliation'
 import { findPaymentMatch, recordPaymentReceipt } from './payment_receipts'
+import { checkLoanEdit, checkRepayment } from './loan_links'
 import type { TransactionRepository } from './transaction_repository'
 import { mapTransactionRow, type TransactionRow } from './transaction_row_mapper'
 
@@ -40,6 +41,7 @@ const TRANSACTION_SELECT_SQL = `
     t.vehicle_id,
     t.external_id,
     t.import_batch_id,
+    t.loan_id,
     t.created_at,
     t.updated_at,
     t.version,
@@ -120,16 +122,17 @@ export class SqliteTransactionRepository implements TransactionRepository {
     return rows.map(mapTransactionRow)
   }
 
-  async createTransaction(draft: TransactionDraft): Promise<string> {
+  async createTransaction(draft: TransactionDraft, loanId?: string): Promise<string> {
     const transaction = normalizeTransactionDraft(draft)
+    if (loanId) checkRepayment(this.getDatabase(), loanId, transaction)
     const now = Date.now()
     const id = crypto.randomUUID()
     this.getDatabase().run(
       `INSERT INTO transactions (
         id, account_id, category_id, amount, flow_type, transacted_at,
         merchant, remark, source_tag, is_vehicle_expense, vehicle_id,
-        external_id, import_batch_id, created_at, updated_at, version, is_deleted
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0)`,
+        external_id, import_batch_id, loan_id, created_at, updated_at, version, is_deleted
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0)`,
       [
         id,
         transaction.accountId,
@@ -144,12 +147,23 @@ export class SqliteTransactionRepository implements TransactionRepository {
         transaction.vehicleId ?? null,
         transaction.externalId ?? null,
         transaction.importBatchId ?? null,
+        loanId || null,
         now,
         now,
       ],
     )
     await this.persist()
     return id
+  }
+
+  async setRepaymentLoan(id: string, loanId: string | null): Promise<void> {
+    const db = this.getDatabase()
+    if (loanId !== null) checkRepayment(db, loanId, id)
+    db.run(
+      `UPDATE transactions SET loan_id = ?, updated_at = ?, version = version + 1
+       WHERE id = ? AND is_deleted = 0`, [loanId, Date.now(), id],
+    )
+    await this.persist()
   }
 
   async importTransactions(
@@ -238,6 +252,7 @@ export class SqliteTransactionRepository implements TransactionRepository {
 
   async updateTransaction(id: string, draft: TransactionDraft): Promise<void> {
     const transaction = normalizeTransactionDraft(draft)
+    checkLoanEdit(this.getDatabase(), id, transaction)
     this.getDatabase().run(
       `UPDATE transactions
        SET account_id = ?, category_id = ?, amount = ?, flow_type = ?,
@@ -263,19 +278,20 @@ export class SqliteTransactionRepository implements TransactionRepository {
   }
 
   async deleteTransaction(id: string): Promise<void> {
-    this.getDatabase().run(
-      `UPDATE transactions
-       SET is_deleted = 1, updated_at = ?, version = version + 1
-       WHERE id = ? AND is_deleted = 0`,
-      [Date.now(), id],
-    )
-    await this.persist()
+    await this.deleteTransactions([id])
   }
 
   async deleteTransactions(ids: string[]): Promise<number> {
     const uniqueIds = [...new Set(ids)].filter(Boolean)
     if (uniqueIds.length === 0) return 0
     const placeholders = uniqueIds.map(() => '?').join(', ')
+    const linked = this.getDatabase().query<{ id: string }>(
+      `SELECT id FROM transactions WHERE is_deleted = 0 AND loan_id IN (${placeholders})`, uniqueIds,
+    )
+    const deleting = new Set(uniqueIds)
+    if (linked.some((row) => !deleting.has(row.id))) {
+      throw new Error('该借款仍有还款记录，请先在个人借贷中解除关联或同时删除相关流水')
+    }
     const before = this.getDatabase().scalar<number>(
       `SELECT COUNT(*) AS value FROM transactions
        WHERE is_deleted = 0 AND id IN (${placeholders})`,
@@ -333,20 +349,20 @@ export class SqliteTransactionRepository implements TransactionRepository {
     database.execute(ACCOUNT_SCHEMA_SQL)
     database.execute(CATEGORY_SCHEMA_SQL)
     database.execute(TRANSACTION_SCHEMA_SQL)
-    this.ensureImportColumns(database)
+    const migrated = this.ensureTransactionColumns(database)
     database.execute(TRANSACTION_IMPORT_SCHEMA_SQL)
     const seeded = new TransactionSeedService(database).seed()
     const cleanedLegacyDemo = this.cleanupLegacyDemoTransactions(database)
     const reclassifiedImports = this.reclassifyImportedTransactions(database)
     const migratedAmountCents = this.migrateAmountsToCents(database)
-    return seeded || cleanedLegacyDemo || reclassifiedImports || migratedAmountCents
+    return migrated || seeded || cleanedLegacyDemo || reclassifiedImports || migratedAmountCents
   }
 
   private getDatabase(): SqliteDatabase {
     return this.session.getDatabase()
   }
 
-  private ensureImportColumns(database: SqliteDatabase): void {
+  private ensureTransactionColumns(database: SqliteDatabase): boolean {
     const columns = database.query<{ name: string }>('PRAGMA table_info(transactions)')
     const names = new Set(columns.map((column) => column.name))
     if (!names.has('external_id')) {
@@ -355,6 +371,11 @@ export class SqliteTransactionRepository implements TransactionRepository {
     if (!names.has('import_batch_id')) {
       database.execute('ALTER TABLE transactions ADD COLUMN import_batch_id TEXT')
     }
+    if (!names.has('loan_id')) {
+      database.execute('ALTER TABLE transactions ADD COLUMN loan_id TEXT REFERENCES transactions(id)')
+      return true
+    }
+    return false
   }
 
   private cleanupLegacyDemoTransactions(database: SqliteDatabase): boolean {

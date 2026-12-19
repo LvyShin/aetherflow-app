@@ -13,6 +13,7 @@ export const TRANSACTION_SCHEMA_SQL = `
     vehicle_id TEXT,
     external_id TEXT,
     import_batch_id TEXT,
+    loan_id TEXT REFERENCES transactions(id),
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     version INTEGER DEFAULT 1,
@@ -34,6 +35,9 @@ export const TRANSACTION_SCHEMA_SQL = `
 `
 
 export const TRANSACTION_IMPORT_SCHEMA_SQL = `
+  CREATE INDEX IF NOT EXISTS idx_transactions_loan
+    ON transactions(loan_id) WHERE loan_id IS NOT NULL AND is_deleted = 0;
+
   CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_external_id
     ON transactions(external_id)
     WHERE external_id IS NOT NULL AND is_deleted = 0;

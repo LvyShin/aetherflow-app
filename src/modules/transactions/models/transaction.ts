@@ -23,6 +23,8 @@ export interface TransactionEntity {
 }
 
 export interface TransactionView extends TransactionEntity {
+  /** 仅在该流水是还款时指向对应的借款本金流水。 */
+  loanId?: string | null
   accountName: string
   categoryName: string
   categoryIcon: string

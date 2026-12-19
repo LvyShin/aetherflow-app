@@ -77,10 +77,15 @@ export const useTransactionStore = defineStore('transactions', () => {
     categories.value = await repository.listCategories()
   }
 
-  async function createTransaction(draft: TransactionDraft): Promise<string> {
-    const id = await repository.createTransaction(draft)
+  async function createTransaction(draft: TransactionDraft, loanId?: string): Promise<string> {
+    const id = await repository.createTransaction(draft, loanId)
     await refreshTransactions()
     return id
+  }
+
+  async function setRepaymentLoan(id: string, loanId: string | null): Promise<void> {
+    await repository.setRepaymentLoan(id, loanId)
+    await refreshTransactions()
   }
 
   async function updateTransaction(id: string, draft: TransactionDraft): Promise<void> {
@@ -184,6 +189,7 @@ export const useTransactionStore = defineStore('transactions', () => {
     monthTotals,
     initialize,
     createTransaction,
+    setRepaymentLoan,
     updateTransaction,
     importTransactions,
     reviewPayments,

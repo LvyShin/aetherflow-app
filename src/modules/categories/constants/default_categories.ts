@@ -14,7 +14,7 @@ export const EXPENSE_CATEGORY_DEFINITIONS: CategoryDefinition[] = [
   { slug: 'travel', name: '旅行', icon: '🧳', children: ['机票火车', '酒店住宿', '景区门票'] },
   { slug: 'investment', name: '投资', icon: '📈', children: ['基金理财', '证券股票'] },
   { slug: 'lent', name: '借出', icon: '💸', children: ['朋友借款', '周转备用'] },
-  { slug: 'repayment', name: '还款', icon: '💳', children: ['信用卡还款', '花呗白条'] },
+  { slug: 'repayment', name: '还款', icon: '💳', children: ['信用卡还款', '花呗白条', '个人还款'] },
   { slug: 'social', name: '人情社交', icon: '💬', children: ['结婚请酒', '人情随礼'] },
   { slug: 'pets', name: '宠物', icon: '🐶', children: ['宠物主粮', '洗护驱虫'] },
   { slug: 'life', name: '生活日用', icon: '📦', children: ['快递邮费', '收纳清洁'] },
@@ -27,7 +27,7 @@ export const INCOME_CATEGORY_DEFINITIONS: CategoryDefinition[] = [
   { slug: 'finance', name: '理财', icon: '📈', children: ['基金分红', '银行利息'] },
   { slug: 'red-packet-in', name: '收红包', icon: '🧧', children: ['微信收红包', '节日礼金'] },
   { slug: 'borrow-in', name: '借入', icon: '🪙', children: ['借款入账', '信用卡套现'] },
-  { slug: 'receipt', name: '收款', icon: '💳', children: ['营业款项', '退款返还'] },
+  { slug: 'receipt', name: '收款', icon: '💳', children: ['营业款项', '退款返还', '借款收回'] },
 ]
 
 export const buildCategoryId = (

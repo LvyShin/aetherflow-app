@@ -14,6 +14,7 @@ export interface TransactionRow {
   vehicle_id: string | null
   external_id: string | null
   import_batch_id: string | null
+  loan_id: string | null
   created_at: number
   updated_at: number
   version: number
@@ -40,6 +41,7 @@ export function mapTransactionRow(row: TransactionRow): TransactionView {
     vehicleId: row.vehicle_id,
     externalId: row.external_id,
     importBatchId: row.import_batch_id,
+    loanId: row.loan_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     version: row.version,
