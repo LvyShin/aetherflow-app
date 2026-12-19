@@ -37,12 +37,14 @@ export async function mapBillRows(
     const sourceRow = index + 1
     const status = readCell(row, detection.columns.status)
     const rawFlow = readCell(row, detection.columns.flow)
-    if (shouldIgnoreRow(status, rawFlow)) {
+    const rawAmount = readCell(row, detection.columns.amount)
+    // 官方零元订单不产生收支；空白、乱码等仍作为格式异常提示。
+    if (shouldIgnoreRow(status, rawFlow) || /^[¥￥]?\s*0+(?:\.0+)?$/.test(rawAmount)) {
       skippedRows += 1
       continue
     }
 
-    const amount = parseBillAmount(readCell(row, detection.columns.amount))
+    const amount = parseBillAmount(rawAmount)
     if (!amount) {
       issues.push({ row: sourceRow, message: '金额为空或格式无效' })
       continue

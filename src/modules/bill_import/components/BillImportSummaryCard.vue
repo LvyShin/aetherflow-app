@@ -11,6 +11,10 @@ const props = defineProps<{
 }>()
 
 const channelLabel = computed(() => (props.preview.channel === 'WECHAT' ? '微信支付' : '支付宝'))
+const expenseDifference = computed(() => {
+  const { statementExpense, totalExpense } = props.preview
+  return statementExpense === undefined ? 0 : totalExpense - statementExpense
+})
 const dateRange = computed(() => {
   if (!props.preview.earliestAt || !props.preview.latestAt) return ''
   return `${toBillDateTime(props.preview.earliestAt).slice(0, 10)} 至 ${toBillDateTime(props.preview.latestAt).slice(0, 10)}`
@@ -35,6 +39,11 @@ const dateRange = computed(() => {
     <p>
       {{ dateRange }} · 有效 {{ preview.rows.length }} 笔，过滤 {{ preview.skippedRows }} 笔，
       {{ preview.issues.length }} 行格式异常
+    </p>
+    <p v-if="expenseDifference && preview.statementExpense !== undefined" class="difference" role="status">
+      支付宝汇总支出 ¥{{ formatCentsPlain(preview.statementExpense) }}，
+      有效明细合计比汇总{{ expenseDifference > 0 ? '多' : '少' }} ¥{{ formatCentsPlain(Math.abs(expenseDifference)) }}。
+      已过滤关闭交易，单独列出的退款不会自动冲减原支出，请核对后再导入。
     </p>
   </section>
 </template>
@@ -109,6 +118,14 @@ header strong {
 
 .totals-grid strong.income {
   color: var(--income);
+}
+
+.difference {
+  padding: 10px 12px;
+  border-left: 3px solid var(--primary);
+  background: var(--primary-soft);
+  color: var(--text);
+  border-radius: 6px;
 }
 
 p {

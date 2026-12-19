@@ -36,8 +36,10 @@ async function readSpreadsheetMatrix(file: File): Promise<unknown[][]> {
 
 async function readCsvMatrix(file: File): Promise<unknown[][]> {
   const bytes = new Uint8Array(await file.arrayBuffer())
-  const text = decodeCsv(bytes)
+  // 支付宝回单的声明可能用 CRLF、明细用 LF，不能按开头推断整份文件的换行符。
+  const text = decodeCsv(bytes).replace(/\r\n?/g, '\n')
   const result = Papa.parse<string[]>(text, {
+    newline: '\n',
     header: false,
     skipEmptyLines: false,
     dynamicTyping: false,

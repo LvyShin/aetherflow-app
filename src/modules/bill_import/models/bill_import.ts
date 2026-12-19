@@ -54,6 +54,8 @@ export interface BillImportPreview {
   skippedRows: number
   /** 支出合计，单位：分 */
   totalExpense: number
+  /** 支付宝文件声明的支出汇总，仅供核对，单位：分 */
+  statementExpense?: number
   /** 收入合计，单位：分 */
   totalIncome: number
   earliestAt: number | null
