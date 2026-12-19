@@ -82,7 +82,7 @@ function sumFlow(rows: TransactionView[], flowType: 'EXPENSE' | 'INCOME'): numbe
       :result-count="results.length"
     />
 
-    <p v-if="error || detailError" class="form-error">{{ error || detailError }}</p>
+    <p v-if="error" class="form-error">{{ error }}</p>
     <div v-if="groupedResults.length === 0" class="empty-result">
       <span>⌕</span>
       <strong>没有找到匹配流水</strong>
@@ -103,6 +103,7 @@ function sumFlow(rows: TransactionView[], flowType: 'EXPENSE' | 'INCOME'): numbe
       :accounts="accounts"
       :categories="categories"
       :saving="savingDetail"
+      :error="detailError"
       :transaction="selectedTransaction"
       @close="detailStore.close"
       @delete="deleteDetail"

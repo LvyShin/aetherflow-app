@@ -3,6 +3,7 @@ import { computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { reportYear } from '../../../router/modules/reports'
+import AppIcon from '../../../shared/components/AppIcon.vue'
 import TransactionDetailSheet from '../../transactions/components/detail/TransactionDetailSheet.vue'
 import type { TransactionDraft, TransactionView } from '../../transactions/models/transaction'
 import { useTransactionDetailStore } from '../../transactions/stores/use_transaction_detail_store'
@@ -103,6 +104,14 @@ function openDrilldownTransaction(transaction: TransactionView): void {
 
 <template>
   <div class="report-page">
+    <nav v-if="!yearDetail" class="special-books" aria-label="专项账本">
+      <RouterLink :to="{ name: 'GiftReport' }">
+        <AppIcon name="gift" />人情随礼<span>›</span>
+      </RouterLink>
+      <RouterLink :to="{ name: 'LoanReport' }">
+        <AppIcon name="loan" />个人借贷<span>›</span>
+      </RouterLink>
+    </nav>
     <ReportPeriodBar
       :year-detail="yearDetail"
       :focus="focus"
@@ -113,7 +122,7 @@ function openDrilldownTransaction(transaction: TransactionView): void {
       @update:mode="setMode"
     />
 
-    <p v-if="error || detailError" class="form-error">{{ error || detailError }}</p>
+    <p v-if="error" class="form-error">{{ error }}</p>
     <div v-if="loading" class="loading-state"><span />正在汇总本地账本…</div>
 
     <template v-else>
@@ -156,6 +165,7 @@ function openDrilldownTransaction(transaction: TransactionView): void {
       :accounts="accounts"
       :categories="categories"
       :saving="savingDetail"
+      :error="detailError"
       :transaction="selectedTransaction"
       @close="detailStore.close"
       @delete="deleteDetail"
@@ -171,6 +181,28 @@ function openDrilldownTransaction(transaction: TransactionView): void {
   gap: 14px;
   padding-bottom: 12px;
 }
+
+.special-books {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.special-books a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: .8rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.special-books svg { color: var(--primary); }
+.special-books a:first-child svg { color: var(--danger); }
+.special-books span { margin-left: auto; color: var(--muted); font-size: 1rem; }
 
 .loading-state {
   display: grid;

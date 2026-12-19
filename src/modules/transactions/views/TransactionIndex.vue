@@ -299,8 +299,8 @@ function sumAmounts(flowType: 'EXPENSE' | 'INCOME'): number {
 
     <TransactionAccountFilter v-model="accountFilter" :accounts="accounts" />
 
-    <p v-if="error || detailError || selectionError" class="form-error">
-      {{ error || detailError || selectionError }}
+    <p v-if="error || selectionError" class="form-error">
+      {{ error || selectionError }}
     </p>
     <div v-if="loading" class="loading-state"><span />正在打开本地账本…</div>
     <TransactionEmptyState
@@ -325,6 +325,7 @@ function sumAmounts(flowType: 'EXPENSE' | 'INCOME'): number {
       :accounts="accounts"
       :categories="categories"
       :saving="savingDetail"
+      :error="detailError"
       :transaction="selectedTransaction"
       @close="detailStore.close"
       @delete="deleteDetail"

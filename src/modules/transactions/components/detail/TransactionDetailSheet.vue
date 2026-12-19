@@ -16,6 +16,7 @@ const props = defineProps<{
   accounts: AccountEntity[]
   categories: CategoryEntity[]
   saving?: boolean
+  error?: string
 }>()
 
 const emit = defineEmits<{
@@ -122,12 +123,18 @@ function requestDelete(): void {
         </button>
       </div>
 
+      <p v-if="error" class="detail-error" role="alert">{{ error }}</p>
       <TransactionDetailActions @delete="requestDelete" @edit="emit('edit', transaction)" />
     </div>
   </BaseSheet>
 </template>
 
 <style scoped>
+.detail-error {
+  color: var(--danger);
+  font-size: .76rem;
+}
+
 .sheet-header {
   display: flex;
   align-items: center;

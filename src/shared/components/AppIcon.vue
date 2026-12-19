@@ -7,6 +7,8 @@ export type AppIconName =
   | 'moon'
   | 'system'
   | 'wallet'
+  | 'gift'
+  | 'loan'
   | 'vehicle'
   | 'record'
   | 'eye'
@@ -55,6 +57,12 @@ withDefaults(defineProps<{ name: AppIconName; size?: number }>(), { size: 20 })
     <template v-else-if="name === 'sun'">
       <circle cx="12" cy="12" r="3" />
       <path d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.4-6.4-1.4 1.4M7 17l-1.4 1.4m12.8 0L17 17M7 7 5.6 5.6" />
+    </template>
+    <template v-else-if="name === 'gift'">
+      <path d="M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8C10 1 5 2 5 5c0 2 2 3 7 3Zm0 0c2-7 7-6 7-3 0 2-2 3-7 3Z" />
+    </template>
+    <template v-else-if="name === 'loan'">
+      <path d="M3 7h17l-4-4m5 14H4l4 4M3 7v5m18 5v-5" />
     </template>
     <template v-else-if="name === 'wallet'">
       <path d="M4 7h16v12H4zM4 10h16M8 15h3" />

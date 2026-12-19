@@ -2,7 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { backupRoute } from './modules/backup'
 import { billImportRoute } from './modules/bill_import'
 import { categoriesRoute } from './modules/categories'
-import { reportsRoute } from './modules/reports'
+import { personalRoutes, reportsRoute } from './modules/reports'
 import { settingsRoute } from './modules/settings'
 import {
   autoAccountingRoute,
@@ -19,6 +19,7 @@ export const router = createRouter({
     transactionsRoute,
     transactionSearchRoute,
     reportsRoute,
+    ...personalRoutes,
     vehicleRoute,
     settingsRoute,
     billImportRoute,
