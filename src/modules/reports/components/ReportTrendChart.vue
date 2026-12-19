@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { formatCentsPlain } from '../../../shared/utils/money'
 import type { ReportTrendPoint } from '../models/report'
+import { buildTrendAxis } from '../services/trend_axis'
 
 const props = defineProps<{
   points: ReportTrendPoint[]
@@ -13,18 +14,38 @@ const peak = computed(() => props.points.reduce<ReportTrendPoint | undefined>(
   (best, point) => !best || point.amount > best.amount ? point : best, undefined,
 ))
 const current = computed(() => selected.value ?? peak.value)
-const maxAmount = computed(() => Math.max(peak.value?.amount ?? 0, 1))
+const axis = computed(() => buildTrendAxis(peak.value?.amount ?? 0))
 const flowLabel = computed(() => props.accent === 'income' ? '收入' : '支出')
+const plot = ref<HTMLElement>()
+const scrollable = ref(false)
+let observer: ResizeObserver | undefined
 
-watch(() => props.points, () => {
-  selected.value = undefined
+function layoutPlot(): void {
+  const container = plot.value
+  if (!container?.clientWidth) return
+  // 按最长金额计算可容纳的完整列数，防止首尾金额在小屏上被截断。
+  const labels = Array.from(container.querySelectorAll('b'))
+  const minimum = Math.max(44, ...labels.map(label => label.offsetWidth + 12))
+  const visible = Math.max(1, Math.min(labels.length, Math.floor(container.clientWidth / minimum)))
+  container.style.setProperty('--column-width', `${container.clientWidth / visible}px`)
+  scrollable.value = labels.length > visible
+  // 优先让最近有收支的日期可见，避免月初或月末连续空白柱遮住有效数据。
+  const bars = container.querySelectorAll<HTMLElement>('.has-amount')
+  const last = container.querySelector<HTMLElement>('[aria-pressed="true"]') ?? bars[bars.length - 1]
+  container.scrollLeft = last ? last.offsetLeft + last.offsetWidth - container.clientWidth : 0
+}
+
+onMounted(() => {
+  if (!plot.value) return
+  observer = new ResizeObserver(layoutPlot)
+  observer.observe(plot.value)
 })
+onBeforeUnmount(() => observer?.disconnect())
+watch(() => props.points, () => { selected.value = undefined })
+watch(() => props.points, layoutPlot, { flush: 'post' })
 
-function showLabel(index: number): boolean {
-  const count = props.points.length
-  if (count <= 8 || index === count - 1) return true
-  if (count === 12) return index % 2 === 0 && index < 10
-  return index === 0 || ((index + 1) % 5 === 0 && count - index > 3)
+function pointLabel(point: ReportTrendPoint): string {
+  return props.points.length > 12 ? `${point.label}日` : point.label
 }
 </script>
 
@@ -33,21 +54,34 @@ function showLabel(index: number): boolean {
     <header>
       <strong>{{ flowLabel }}走势</strong>
       <span v-if="current" aria-live="polite">
-        {{ selected ? '选中' : '峰值' }} ¥{{ formatCentsPlain(current.amount) }} · {{ current.label }}{{ points.length > 12 ? '日' : '' }}
+        {{ selected ? '选中' : '峰值' }} ¥{{ formatCentsPlain(current.amount) }} · {{ pointLabel(current) }}
       </span>
     </header>
-    <div class="bars" :class="accent" role="group" :aria-label="`${flowLabel}走势柱状图`">
-      <button
-        v-for="(point, index) in points"
-        :key="point.key"
-        type="button"
-        :aria-label="`${point.label}${points.length > 12 ? '日' : ''}，${flowLabel} ${formatCentsPlain(point.amount)} 元`"
-        :aria-pressed="selected?.key === point.key"
-        @click="selected = selected?.key === point.key ? undefined : point"
-      >
-        <i :style="{ height: `${point.amount / maxAmount * 100}%` }" />
-        <small v-if="showLabel(index)">{{ point.label }}</small>
-      </button>
+    <div class="axis-caption">
+      <span>{{ flowLabel }}金额（元）</span>
+      <span v-if="scrollable">左右滑动查看更多</span>
+    </div>
+    <div class="chart">
+      <div class="axis" aria-hidden="true">
+        <span v-for="tick in axis.ticks" :key="tick">{{ tick }}</span>
+      </div>
+      <div ref="plot" class="plot" role="group" :aria-label="`${flowLabel}走势柱状图`">
+        <div class="bars" :class="accent" :style="{ '--step': `${100 / (axis.ticks.length - 1)}%` }">
+          <button
+            v-for="point in points"
+            :key="point.key"
+            type="button"
+            :class="{ 'has-amount': point.amount > 0 }"
+            :aria-label="`${pointLabel(point)}，${flowLabel} ${formatCentsPlain(point.amount)} 元`"
+            :aria-pressed="selected?.key === point.key"
+            @click="selected = selected?.key === point.key ? undefined : point"
+          >
+            <b>¥{{ formatCentsPlain(point.amount) }}</b>
+            <i :style="{ height: `${point.amount / axis.max * 100}%` }" />
+            <small>{{ pointLabel(point) }}</small>
+          </button>
+        </div>
+      </div>
     </div>
   </section>
 </template>
@@ -55,6 +89,8 @@ function showLabel(index: number): boolean {
 <style scoped>
 .trend-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 8px;
   padding: 16px;
   border: 1px solid var(--line);
@@ -62,7 +98,7 @@ function showLabel(index: number): boolean {
   background: var(--surface);
 }
 
-header {
+header, .axis-caption {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -73,18 +109,50 @@ header strong {
   font-size: 0.86rem;
 }
 
-header span {
+header span, .axis-caption {
   color: var(--muted);
   font-size: 0.64rem;
+}
+
+.chart {
+  --plot-height: 144px;
+  --label-space: 24px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  font-size: 0.64rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: var(--plot-height);
+  margin-top: var(--label-space);
+  padding-right: 7px;
+  border-right: 1px solid var(--line);
+  color: var(--muted-strong);
+  line-height: 0;
+  text-align: right;
+}
+
+.plot {
+  position: relative;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  padding: var(--label-space) 0 26px;
+  scrollbar-width: thin;
 }
 
 .bars {
   --bar-color: var(--primary);
   display: flex;
-  height: 120px;
-  margin: 8px 4px 22px;
-  border-bottom: 1px solid var(--line);
-  background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px 25%);
+  width: max-content;
+  min-width: 100%;
+  height: var(--plot-height);
+  box-shadow: 0 1px var(--line);
+  background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px var(--step));
 }
 
 .bars.income { --bar-color: var(--income); }
@@ -92,17 +160,30 @@ header span {
 .bars button {
   position: relative;
   display: flex;
-  flex: 1;
-  min-width: 0;
-  align-items: flex-end;
-  justify-content: center;
+  flex: 0 0 var(--column-width, auto);
+  scroll-snap-align: start;
+  flex-direction: column;
+  min-width: 44px;
+  align-items: center;
+  justify-content: flex-end;
   border: 0;
-  padding: 0;
+  padding: 0 5px;
   background: transparent;
   cursor: pointer;
 }
 
+.bars b {
+  flex: none;
+  margin-bottom: 4px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.bars .has-amount b { color: var(--text); }
+
 .bars i {
+  flex: none;
   width: min(70%, 26px);
   border-radius: 5px 5px 0 0;
   background: var(--bar-color);
