@@ -1,63 +1,63 @@
-# AetherFlow（以太记账）
+# AetherFlow · 以太记账
 
-> **项目代号 (Repo Name)**: `AetherFlow`
->
-> **中文官方名称**: **以太记账**
->
-> **核心愿景**: *A private, local-first personal ledger with automotive telemetry and cross-device seamless synchronization.*（私密优先、深度融合车生活与多端无缝协同的现代化资产账本）
->
-> **工程基准**: 企业级工程化规范（TypeScript、分层解耦、状态机表头嗅探、全局响应式状态、服务抽象），采用移动优先（Mobile-First）与本地优先（Local-First）跨端工程体系。
->
-> **开源定位**: 聚焦 GitHub 独立发布，主打 Android（APK / F-Droid）与 iOS（IPA / TrollStore / AltStore）免费分发，无广告、零订阅、端到端数据自决。
+本地优先的个人账本。日常收支、月度预算和多辆车的用车成本可以在同一个应用里查看。无需注册即可手动记账、导入账单和查看报表。
 
----
+[下载发行版](https://github.com/LvyShin/aetherflow-app/releases) · [安装与签名](./DISTRIBUTION.md) · [本地开发](#快速开始) · [反馈问题](https://github.com/LvyShin/aetherflow-app/issues) · [MIT 许可证](./LICENSE)
 
-## 当前里程碑与路线图
+## 下载安装
 
-项目当前处于 **Phase 4「原生发布」主体完成** 阶段，下一阶段为 **Phase 5「多端同步」**。
+- **Android 6.0 及以上**：在发行页的 **Assets** 中选择 `AetherFlow-vX.Y.Z.apk`。`-debug.apk` 仅供测试，`-release-unsigned.apk` 需自行签名。若没有正式签名包，请勿用调试包覆盖已有账本。
+- **iOS**：`-unsigned.ipa` 是未签名产物，需自行签名后安装。普通设备不能直接点击安装。
+- **浏览器**：按下方步骤启动开发服务。浏览器和手机的账本相互独立，目前不自动同步。
 
-| 阶段 | 主题 | 状态 | 核心交付 |
-| --- | --- | --- | --- |
-| Phase 1 | 账本核心与账单导入 | 已完成 | 流水增删改查、搜索、批量删除、昨日核对、年月定位、微信/支付宝账单导入与去重、整数分迁移、备份恢复 |
-| Phase 2 | 报表、车主与分类树 | 已完成 | 周/月/年/年份对比报表与下钻、多载具档案与补能/油耗/维保时间轴、一级/二级分类管理与拖拽排序 |
-| Phase 3 | 设置中心与 AI 助手 | 已完成 | 月度预算、功能开关、通知/自动记账偏好、六厂商 AI 矩阵、连通性探测、悬浮球财务与车生活对话 |
-| Phase 4 | Capacitor 原生发布 | 主体完成 | Capacitor 7 + Android 工程、原生 Filesystem/Share 导出、CI 质量门禁、Tag 自动构建 APK/IPA、分发说明 |
-| Phase 5 | 多端同步与 E2EE | 规划中 | 自托管同步中继、AES-GCM 端到端加密、增量变更队列与冲突合并、多设备密钥管理 |
+升级前先在「设置 → 备份与恢复」导出完整备份。Android 覆盖升级需使用同一签名；如提示签名冲突，**不要直接卸载**，卸载可能删除本地账本。
 
----
+## 功能预览
 
-## 核心功能特性
+以下为移动端尺寸的 Web 实际界面，均使用独立会话中的虚构账单和车辆档案。未填写车牌、VIN 或密钥。点击图片可查看原图。
 
-### 1. 流水与账本管理
-- **首页账本**：按日分组与每日收支小计、账户筛选（微信支付 / 支付宝 / 招商银行卡 / 现金）、金额隐私遮罩、月度预算进度展示。
-- **高效交互**：顶部日历入口提供「昨日账单核对」与一键补记；历史月份吸顶统计与可滑动年月选择器；独立搜索页支持商户、备注、分类、账户、金额、日期多条件 AND 组合检索；支持多选批量软删除。
-- **数据精度与审计**：领域层与数据库统一以整数分（`INTEGER`）存储与聚合，规避浮点精度误差；删除操作采用软删除并保留 `is_deleted`、`updated_at`、`version` 字段。
+### 车主模式
 
-### 2. 微信 / 支付宝账单导入
-- 支持官方导出的 `.xlsx`、`.xls`、`.csv`（单文件最大 1MB），全流程在本地解析，不上传账单文件。
-- 自动跳过表头声明与空白行，识别交易时间、商户、商品说明、收支类型、金额、支付方式、状态与单号。
-- 内置本地启发式分类推断、退款/失败/中性收支过滤、前 20 笔预览，以及基于 `SHA-256` 指纹 + `external_id` 唯一索引的双重去重，单事务批量入账。
+<p align="center">
+  <a href="./docs/screenshots/vehicle_summary.png"><img src="./docs/screenshots/vehicle_summary.png" width="24%" alt="全部载具：费用总额和各车占比"></a>
+  <a href="./docs/screenshots/vehicle_picker.png"><img src="./docs/screenshots/vehicle_picker.png" width="24%" alt="展开载具列表后切换或编辑车辆"></a>
+  <a href="./docs/screenshots/vehicle_cost.png"><img src="./docs/screenshots/vehicle_cost.png" width="24%" alt="单车费用：补能花费、百公里能耗和加油记录"></a>
+  <a href="./docs/screenshots/vehicle_maintenance.png"><img src="./docs/screenshots/vehicle_maintenance.png" width="24%" alt="维保记录：服务日期、里程、项目和下次建议里程"></a>
+</p>
 
-### 3. 收支报表
-- 支持**周 / 月 / 年 / 年份对比**（近 5 年柱状对比）与支出/收入双视角切换。
-- 提供汇总指标（总额、结余、日均、笔数、环比）、SVG 走势图（峰值标注）、分类环形图、分类排行，并支持点击分类下钻至流水明细与详情编辑。
+1. 在「车主」点 **＋** 添加车辆。点顶部车型展开[载具列表](./docs/screenshots/vehicle_picker.png)，点其他车切换；点当前车辆或对应的铅笔图标编辑档案。
+2. 「全部载具」展示费用占比。切换到单车后，可按月、按年或查看全部费用。费用统计汇总关联的车主支出和补能记录，同一笔油费不要重复录入。
+3. 在「费用统计 → 记补能」填写里程、用量和金额。单车按加满记录估算百公里油耗或电耗，多车不混算。
+4. 在「维保记录 → 记维保」登记项目、费用、里程和下次建议里程。点时间轴中的记录可修改。
 
-### 4. 车主模式
-- 支持多载具档案管理，提供「全部载具」跨车全局统计与单车视角切换。
-- 涵盖按月/按年/全部费用统计、补能日志（支持单价与消费自动换算油量/电量）、单车加满算法估算百公里油耗/电耗，以及进站维保时间轴。
+### 日常记账与收支报表
 
-### 5. 分类树与设置中心
-- **分类树管理**：支持支出/收入一级与二级分类的增删改、拖拽排序、图标联动，以及删除前的流水占用保护。
-- **设置中心**：集成月度预算、功能模块开关、自动记账与提醒偏好、账单导入、备份恢复与 AI 厂商配置。
+<p align="center">
+  <a href="./docs/screenshots/ledger.png"><img src="./docs/screenshots/ledger.png" width="31%" alt="账本首页：当日支出、月度预算和分组流水"></a>
+  <a href="./docs/screenshots/reports_compare.png"><img src="./docs/screenshots/reports_compare.png" width="31%" alt="最近五年的支出柱状对比"></a>
+  <a href="./docs/screenshots/reports_year.png"><img src="./docs/screenshots/reports_year.png" width="31%" alt="年度详情：每月支出柱状图和分类占比"></a>
+</p>
 
-### 6. AI 财务与车生活助手
-- 预置 6 套 OpenAI 兼容厂商模板：**DeepSeek、OpenAI、Gemini、Moonshot、智谱 GLM、本地 Ollama**，支持自定义端点、模型与连通性探测。
-- API Key 仅存储在本地设备端；悬浮球入口支持结合本地财务与车主上下文进行问答分析，并支持识别快捷指令直接跳转至车主、维保、费用统计或切换载具。
+- **流水**：按日分组，支持账户筛选、金额遮罩、昨日核对、补记、多条件搜索和批量删除。金额以整数分存储。
+- **报表**：按周、月、年切换收入或支出，点柱体查看对应金额，点分类排行查看流水。进入「对比」后点年份查看年度详情，返回时保留原对比范围和收支筛选。
+- **账单导入**：在「设置 → 导入数据」选择微信或支付宝导出的 CSV、XLS、XLSX 文件（单文件不超过 1 MB）。本地解析、预览、去重后入账。详见[账单导入规则](./docs/bill_import.md)。
 
-### 7. 本地备份与恢复
-- **完整备份**：导出包含 SQLite 快照的 `aetherflow-backup-*.json`，支持二次确认后一键覆盖恢复。
-- **流水导出**：导出包含账户、分类、流水与设置的可读 JSON（金额单位为分）。
-- **多端导出适配**：浏览器端触发文件下载，原生 App 内自动通过 Capacitor `Filesystem` + `Share` 调起系统分享。
+### 自动记账、对账与设置
+
+<p align="center">
+  <a href="./docs/screenshots/settings.png"><img src="./docs/screenshots/settings.png" width="31%" alt="深色设置页：分类、预算、备份和导入"></a>
+  <a href="./docs/screenshots/auto_accounting.png"><img src="./docs/screenshots/auto_accounting.png" width="31%" alt="自动记账偏好和近三天账单补录入口，实时监听仅限 Android"></a>
+</p>
+
+- **自动记账仅限 Android**：在「设置 → 自动记账设置」开启所需来源。微信、支付宝、云闪付、京东、淘宝、美团和抖音依赖系统通知使用权；银行交易短信需单独授予短信接收权限。没有通知、内容被隐藏或金额无法确认时，可能漏记。
+- **近三天对账**：选择微信或支付宝官方账单，或在 Android 上手动授权核对银行短信。核对范围为前天零点至今，先预览再选择补录。它不会定时扫描历史短信。详见[对账规则](./docs/bill_import.md#近三天对账补录)。
+- **偏好与诊断**：可管理分类、月度预算和提醒。点右上角主题图标切换跟随系统、浅色或深色。长按设置页底部版本号 1.2 秒开启本次会话的调试面板，可手动关闭。Android 还可查看监听状态、短信授权和待处理事件数。
+
+## 数据和隐私
+
+- 账本和导入文件在本地处理。完整备份含 SQLite 快照，恢复会覆盖当前数据；可读 JSON 导出用于查阅。请妥善保管备份，不要把它上传到公开仓库或问题反馈中。
+- **AI 助手可选**。使用时，问题及相关账本、车辆摘要会发给所配置的模型服务。可选 DeepSeek、OpenAI、Gemini、Moonshot、智谱 GLM 或本地 Ollama。请先确认服务商的数据政策；记账、补能和维保写入需确认。
+- 通知和短信授权按需开启。系统没有送达交易信息时，应用不能读取支付页面来补全账单。跨渠道记录也可能重复，请以官方账单为准。
 
 ---
 
@@ -92,12 +92,14 @@ models / constants        # 领域实体、类型与稳定常量
 aetherflow-app/
 ├── .github/workflows/          # CI 质量门禁 (ci.yml) 与原生发布流水线 (release-native.yml)
 ├── android/                    # Capacitor Android 原生工程
-├── docs/                       # 架构规范 (architecture.md) 与账单导入说明 (bill_import.md)
+├── ios/                        # Capacitor iOS 原生工程
+├── docs/                       # 架构、账单规则与脱敏截图 (screenshots/)
 ├── src/
 │   ├── database/               # 与业务无关的 SQLite WASM 执行器、IndexedDB 快照与共享会话
 │   ├── modules/
 │   │   ├── accounts/           # 账户模型、默认数据与表结构
 │   │   ├── ai/                 # 多厂商预设、OpenAI 兼容客户端、Prompt 构建、快捷动作与悬浮球对话
+│   │   ├── auto_accounting/    # 支付事件处理、去重和本地通知
 │   │   ├── backup/             # 完整快照备份编解码、流水导出与恢复页
 │   │   ├── bill_import/        # 微信/支付宝文件解析、表头嗅探、分类推断、预览与去重导入
 │   │   ├── categories/         # 分类树模型、仓储、校验、拖拽排序与管理页
@@ -119,17 +121,19 @@ aetherflow-app/
 
 ### 环境要求
 
-- Node.js `>= 22`
+- Node.js 22.13+ 或 24 LTS
 - pnpm `11.4.0`（仓库已通过 `packageManager` 声明）
 
 ### 本地开发
 
 ```bash
-pnpm install
+git clone https://github.com/LvyShin/aetherflow-app.git
+cd aetherflow-app
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-开发服务默认监听 `http://127.0.0.1:4173`。
+开发服务默认监听 `http://127.0.0.1:4173`。打开 `/vehicle` 即可进入车主模式，新账本不会预置演示车辆。
 
 ### 质量验证
 
@@ -151,24 +155,17 @@ pnpm cap:ios          # 使用 Xcode 打开原生工程
 
 ---
 
-## CI/CD 与免商店分发
+## 贡献与发布
 
-- **持续集成（`.github/workflows/ci.yml`）**：在 `master` / `main` 推送及 Pull Request 时自动执行 `pnpm typecheck`、`pnpm test`、`pnpm build`。
-- **原生发布（`.github/workflows/release-native.yml`）**：推送 `v*` 标签（如 `git tag v1.0.0 && git push origin v1.0.0`）后自动构建并上传至 GitHub Releases：
-  - Android：`*-debug.apk`、`*-release-unsigned.apk`，配置 Keystore Secrets 后自动产出已签名 `AetherFlow-vX.Y.Z.apk`。
-  - iOS：在 macOS Runner 上自动生成未签名侧载产物 `*-unsigned.ipa`（适配 TrollStore / AltStore）。
+1. 通过 [Issues](https://github.com/LvyShin/aetherflow-app/issues) 描述系统版本、应用版本、复现步骤和预期行为。请用虚构样本替换真实短信、账单、车牌及交易单号。
+2. 从 `master` 创建功能分支，按模块提交变更，补充测试并运行上述质量检查。界面改动请附脱敏截图。
+3. 提交 Pull Request，说明改动范围、验证方法及是否影响已有账本。[持续集成](./.github/workflows/ci.yml) 会检查类型、测试及生产构建。
 
-完整的签名 Secrets 配置、F-Droid、TrollStore 与 AltStore 安装指南请参阅 [`DISTRIBUTION.md`](./DISTRIBUTION.md)。
+维护者推送与项目版本一致的 `vX.Y.Z` 标签可触发[原生发布流程](./.github/workflows/release-native.yml)。安装包和校验文件放在 GitHub Releases，不纳入源码历史。签名配置和分发限制见[发布指南](./DISTRIBUTION.md)。
 
----
+## 许可证
 
-## 当前边界与已知限制
-
-以下能力已在规划或预留扩展点，当前版本尚未实现：
-
-- **多端同步**：自托管同步中继与端到端加密（Phase 5）。
-- **原生系统集成**：短信/支付通知实时监听自动记账（当前仅持久化偏好配置）、原生“从微信/QQ 分享导入”入口、安全邮箱自动拉取账单。
-- **局部功能补齐**：流水凭证图片本地附件持久化、新建转账流程 UI、收支报表自定义日期区间、浏览器 E2E 自动化测试。
+本项目采用 [MIT 许可证](./LICENSE)。分发副本或实质性部分时请保留版权和许可声明。
 
 ---
 
