@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { formatCentsPlain } from '../../../shared/utils/money'
 import type { ReportTrendPoint } from '../models/report'
 
@@ -8,86 +8,47 @@ const props = defineProps<{
   accent?: 'expense' | 'income'
 }>()
 
-const width = 320
-const height = 140
-const padding = { top: 16, right: 12, bottom: 28, left: 12 }
+const selected = ref<ReportTrendPoint>()
+const peak = computed(() => props.points.reduce<ReportTrendPoint | undefined>(
+  (best, point) => !best || point.amount > best.amount ? point : best, undefined,
+))
+const current = computed(() => selected.value ?? peak.value)
+const maxAmount = computed(() => Math.max(peak.value?.amount ?? 0, 1))
+const flowLabel = computed(() => props.accent === 'income' ? '收入' : '支出')
 
-const chart = computed(() => {
-  if (props.points.length === 0) {
-    return {
-      coordinates: [] as Array<{ x: number; y: number; point: ReportTrendPoint }>,
-      line: '',
-      area: '',
-      peak: null as { x: number; y: number; point: ReportTrendPoint } | null,
-      maxValue: 1,
-      labelIndexes: [] as number[],
-    }
-  }
-
-  const values = props.points.map((point) => point.amount)
-  const maxValue = Math.max(...values, 1)
-  const innerWidth = width - padding.left - padding.right
-  const innerHeight = height - padding.top - padding.bottom
-  const step = props.points.length > 1 ? innerWidth / (props.points.length - 1) : 0
-
-  const coordinates = props.points.map((point, index) => {
-    const x = padding.left + index * step
-    const y = padding.top + innerHeight - (point.amount / maxValue) * innerHeight
-    return { x, y, point }
-  })
-
-  const line = coordinates
-    .map((item, index) => `${index === 0 ? 'M' : 'L'}${item.x.toFixed(1)} ${item.y.toFixed(1)}`)
-    .join(' ')
-  const area = `${line} L${coordinates[coordinates.length - 1]!.x.toFixed(1)} ${padding.top + innerHeight} L${coordinates[0]!.x.toFixed(1)} ${padding.top + innerHeight} Z`
-
-  const peak = coordinates.reduce(
-    (best, item) => (item.point.amount > best.point.amount ? item : best),
-    coordinates[0]!,
-  )
-
-  const labelIndexes =
-    props.points.length <= 8
-      ? props.points.map((_, index) => index)
-      : [0, Math.floor((props.points.length - 1) / 2), props.points.length - 1]
-
-  return { coordinates, line, area, peak, maxValue, labelIndexes }
+watch(() => props.points, () => {
+  selected.value = undefined
 })
+
+function showLabel(index: number): boolean {
+  const count = props.points.length
+  if (count <= 8 || index === count - 1) return true
+  if (count === 12) return index % 2 === 0 && index < 10
+  return index === 0 || ((index + 1) % 5 === 0 && count - index > 3)
+}
 </script>
 
 <template>
   <section class="trend-card">
     <header>
-      <strong>走势</strong>
-      <span v-if="chart.peak">峰值 ¥{{ formatCentsPlain(chart.peak.point.amount) }} · {{ chart.peak.point.label }}</span>
+      <strong>{{ flowLabel }}走势</strong>
+      <span v-if="current" aria-live="polite">
+        {{ selected ? '选中' : '峰值' }} ¥{{ formatCentsPlain(current.amount) }} · {{ current.label }}{{ points.length > 12 ? '日' : '' }}
+      </span>
     </header>
-    <svg :viewBox="`0 0 ${width} ${height}`" role="img" aria-label="收支走势图">
-      <path
-        :d="chart.area"
-        :class="['area', accent === 'income' ? 'income' : 'expense']"
-      />
-      <path
-        :d="chart.line"
-        :class="['line', accent === 'income' ? 'income' : 'expense']"
-        fill="none"
-      />
-      <circle
-        v-if="chart.peak"
-        :cx="chart.peak.x"
-        :cy="chart.peak.y"
-        r="3.5"
-        :class="accent === 'income' ? 'income' : 'expense'"
-      />
-      <text
-        v-for="index in chart.labelIndexes"
-        :key="points[index]?.key"
-        :x="chart.coordinates[index]?.x"
-        :y="height - 8"
-        text-anchor="middle"
+    <div class="bars" :class="accent" role="group" :aria-label="`${flowLabel}走势柱状图`">
+      <button
+        v-for="(point, index) in points"
+        :key="point.key"
+        type="button"
+        :aria-label="`${point.label}${points.length > 12 ? '日' : ''}，${flowLabel} ${formatCentsPlain(point.amount)} 元`"
+        :aria-pressed="selected?.key === point.key"
+        @click="selected = selected?.key === point.key ? undefined : point"
       >
-        {{ points[index]?.label }}
-      </text>
-    </svg>
+        <i :style="{ height: `${point.amount / maxAmount * 100}%` }" />
+        <small v-if="showLabel(index)">{{ point.label }}</small>
+      </button>
+    </div>
   </section>
 </template>
 
@@ -117,39 +78,45 @@ header span {
   font-size: 0.64rem;
 }
 
-svg {
-  width: 100%;
-  height: auto;
+.bars {
+  --bar-color: var(--primary);
+  display: flex;
+  height: 120px;
+  margin: 8px 4px 22px;
+  border-bottom: 1px solid var(--line);
+  background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px 25%);
 }
 
-.area.expense {
-  fill: rgba(56, 85, 224, 0.12);
+.bars.income { --bar-color: var(--income); }
+
+.bars button {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: flex-end;
+  justify-content: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
 }
 
-.area.income {
-  fill: rgba(14, 159, 117, 0.12);
+.bars i {
+  width: min(70%, 26px);
+  border-radius: 5px 5px 0 0;
+  background: var(--bar-color);
 }
 
-.line.expense,
-circle.expense {
-  stroke: var(--primary);
-  fill: var(--primary);
+.bars button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--bar-color) 14%, transparent);
 }
 
-.line.income,
-circle.income {
-  stroke: var(--income);
-  fill: var(--income);
-}
-
-.line {
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-text {
-  fill: var(--muted);
-  font-size: 10px;
+.bars small {
+  position: absolute;
+  top: calc(100% + 6px);
+  color: var(--muted-strong);
+  white-space: nowrap;
+  font-size: 0.63rem;
 }
 </style>
