@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
-import BaseSheet from '../../../shared/components/BaseSheet.vue'
-import AppIcon from '../../../shared/components/AppIcon.vue'
+import { computed, reactive, watch } from 'vue'
 import { centsToYuan, yuanToCents } from '../../../shared/utils/money'
-import type { FuelLogEntity } from '../models/vehicle'
+import type { FuelLogDraft, FuelLogEntity } from '../models/vehicle'
+import VehicleLogSheet from './VehicleLogSheet.vue'
 
 const props = defineProps<{
   open: boolean
@@ -14,86 +13,60 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: []
-  save: [payload: {
-    fuelDate: number
-    odometer: number
-    volume: number
-    unitPrice: number
-    totalAmount: number
-    fuelGrade: string
-    isFull: boolean
-  }]
+  save: [payload: Omit<FuelLogDraft, 'vehicleId'>]
   remove: []
 }>()
 
+const charging = computed(() => props.fuelUnitLabel === 'kWh')
+const unit = computed(() => charging.value ? '度' : '升')
 const form = reactive({
   date: '',
-  odometer: 0,
-  volume: 0,
-  unitPriceYuan: 0,
-  totalYuan: 0,
-  fuelGrade: '95#',
+  odometer: '' as number | '',
+  volume: '' as number | '',
+  unitPriceYuan: '' as number | '',
+  totalYuan: '' as number | '',
   isFull: true,
 })
-
-const syncing = ref(false)
-const isEditing = () => Boolean(props.fuelLog)
+let calculateTotal = false
 
 watch(
   () => [props.open, props.fuelLog] as const,
-  ([open]) => {
+  ([open, log]) => {
     if (!open) return
-    syncing.value = true
-    if (props.fuelLog) {
-      form.date = toDateTimeLocal(new Date(props.fuelLog.fuelDate))
-      form.odometer = props.fuelLog.odometer
-      form.volume = roundVolume(props.fuelLog.volume)
-      form.unitPriceYuan = roundMoney(centsToYuan(props.fuelLog.unitPrice))
-      form.totalYuan = roundMoney(centsToYuan(props.fuelLog.totalAmount))
-      form.fuelGrade = props.fuelLog.fuelGrade
-      form.isFull = props.fuelLog.isFull
-    } else {
-      const now = new Date()
-      form.date = toDateTimeLocal(now)
-      form.odometer = props.defaultOdometer
-      form.unitPriceYuan = 8
-      form.totalYuan = 320
-      form.volume = roundVolume(form.totalYuan / form.unitPriceYuan)
-      form.fuelGrade = props.fuelUnitLabel === 'kWh' ? '快充' : '95#'
-      form.isFull = true
-    }
-    queueMicrotask(() => {
-      syncing.value = false
-    })
+    calculateTotal = false
+    form.date = toDateTimeLocal(new Date(log?.fuelDate ?? Date.now()))
+    form.odometer = (log?.odometer ?? props.defaultOdometer) || ''
+    form.volume = log?.volume ?? ''
+    form.unitPriceYuan = log ? centsToYuan(log.unitPrice) : ''
+    form.totalYuan = log ? centsToYuan(log.totalAmount) : ''
+    form.isFull = log?.isFull ?? true
   },
+  { immediate: true },
 )
 
-function onUnitPriceInput(): void {
-  recalculateFromPriceAndTotal()
+function setAmount(value: number | ''): void {
+  form.totalYuan = value
+  recalculate('amount')
 }
 
-function onTotalInput(): void {
-  recalculateFromPriceAndTotal()
-}
-
-function onVolumeInput(): void {
-  if (syncing.value) return
-  if (form.unitPriceYuan > 0 && form.volume > 0) {
-    form.totalYuan = roundMoney(form.volume * form.unitPriceYuan)
+// 以最后手填的金额或数量为准，调整单价时只更新另一项，避免舍入误差反写。
+function recalculate(source: 'amount' | 'volume' | 'price'): void {
+  if (source !== 'price') calculateTotal = source === 'volume'
+  const { volume, unitPriceYuan, totalYuan } = form
+  if (!unitPriceYuan || unitPriceYuan <= 0) return
+  if (calculateTotal && volume && volume > 0) {
+    form.totalYuan = centsToYuan(yuanToCents(volume * unitPriceYuan))
+  } else if (!calculateTotal && totalYuan && totalYuan > 0) {
+    form.volume = Math.round(totalYuan / unitPriceYuan * 100) / 100
   }
 }
 
-function recalculateFromPriceAndTotal(): void {
-  if (syncing.value) return
-  if (form.unitPriceYuan > 0 && form.totalYuan > 0) {
-    form.volume = roundVolume(form.totalYuan / form.unitPriceYuan)
-  }
-}
-
-function submit(): void {
-  const fuelDate = new Date(form.date).getTime()
-  if (!Number.isFinite(fuelDate)) return
-  if (form.odometer <= 0 || form.volume <= 0 || form.totalYuan <= 0 || form.unitPriceYuan <= 0) {
+function submit(fuelGrade: string, remark: string): void {
+  const log = props.fuelLog
+  const fuelDate = log && form.date === toDateTimeLocal(new Date(log.fuelDate))
+    ? log.fuelDate
+    : new Date(form.date).getTime()
+  if (!Number.isFinite(fuelDate) || !form.odometer || !form.volume || !form.totalYuan || !form.unitPriceYuan) {
     return
   }
   emit('save', {
@@ -102,17 +75,10 @@ function submit(): void {
     volume: form.volume,
     unitPrice: yuanToCents(form.unitPriceYuan),
     totalAmount: yuanToCents(form.totalYuan),
-    fuelGrade: form.fuelGrade,
+    fuelGrade,
+    remark,
     isFull: form.isFull,
   })
-}
-
-function roundMoney(value: number): number {
-  return Math.round(value * 100) / 100
-}
-
-function roundVolume(value: number): number {
-  return Math.round(value * 100) / 100
 }
 
 function toDateTimeLocal(date: Date): string {
@@ -122,137 +88,93 @@ function toDateTimeLocal(date: Date): string {
 </script>
 
 <template>
-  <BaseSheet :open="open" :label="isEditing() ? '编辑补能' : '记录补能'" @close="emit('close')">
-    <header class="sheet-header">
-      <h2>{{ isEditing() ? '编辑补能' : '记录补能' }}</h2>
-      <button aria-label="关闭" type="button" @click="emit('close')">
-        <AppIcon name="close" />
-      </button>
-    </header>
-    <form class="form" @submit.prevent="submit">
-      <label>时间<input v-model="form.date" type="datetime-local" /></label>
-      <label>表显里程 (km)<input v-model.number="form.odometer" min="0" step="1" type="number" /></label>
+  <VehicleLogSheet
+    :date="form.date"
+    :mileage="form.odometer"
+    :amount="form.totalYuan"
+    :open="open"
+    :editing="!!fuelLog"
+    :kind="charging ? '充电' : '加油'"
+    :choices="charging ? ['快充', '慢充', '家充'] : ['92#', '95#', '98#']"
+    :detail="fuelLog?.fuelGrade ?? (charging ? '快充' : '95#')"
+    :remark="fuelLog?.remark"
+    @update:date="form.date = $event"
+    @update:mileage="form.odometer = $event"
+    @update:amount="setAmount"
+    @close="emit('close')"
+    @submit="submit"
+    @remove="emit('remove')"
+  >
+    <div class="calculation">
       <label>
-        单价 (元/{{ fuelUnitLabel }})
-        <input
-          v-model.number="form.unitPriceYuan"
-          min="0"
-          step="0.01"
-          type="number"
-          @input="onUnitPriceInput"
-        />
-      </label>
-      <label>
-        消费金额 (元)
-        <input
-          v-model.number="form.totalYuan"
-          min="0"
-          step="0.01"
-          type="number"
-          @input="onTotalInput"
-        />
-      </label>
-      <label>
-        加油量 ({{ fuelUnitLabel }})
+        {{ charging ? '充电量' : '加油量' }}（{{ unit }}）
         <input
           v-model.number="form.volume"
-          min="0"
+          inputmode="decimal"
+          min="0.001"
+          placeholder="0.00"
+          required
+          step="any"
+          type="number"
+          @input="recalculate('volume')"
+        />
+      </label>
+      <span>×</span>
+      <label>
+        单价（元/{{ unit }}）
+        <input
+          v-model.number="form.unitPriceYuan"
+          inputmode="decimal"
+          min="0.01"
+          placeholder="0.00"
+          required
           step="0.01"
           type="number"
-          @input="onVolumeInput"
+          @input="recalculate('price')"
         />
-        <small>根据单价和消费金额自动计算，也可手动改加油量反推消费</small>
       </label>
-      <label>标号 / 模式<input v-model="form.fuelGrade" maxlength="20" type="text" /></label>
-      <label class="check"><input v-model="form.isFull" type="checkbox" /> 本次已加满 / 充满</label>
-      <button class="primary" type="submit">{{ isEditing() ? '保存修改' : '保存补能记录' }}</button>
-      <button v-if="isEditing()" class="danger" type="button" @click="emit('remove')">删除记录</button>
-    </form>
-  </BaseSheet>
+      <span>＝ 金额</span>
+    </div>
+    <template #extra>
+      <label class="check">
+        <input v-model="form.isFull" type="checkbox" />
+        本次已{{ charging ? '充满' : '加满' }}
+      </label>
+    </template>
+  </VehicleLogSheet>
 </template>
 
 <style scoped>
-.sheet-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
-.sheet-header h2 {
-  margin: 0;
-  font-size: 1rem;
-}
-
-.sheet-header button {
+.calculation {
   display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--surface-soft);
-  cursor: pointer;
-}
-
-.form {
-  display: grid;
-  gap: 10px;
-}
-
-label {
-  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
   gap: 6px;
-  color: var(--muted);
-  font-size: 0.68rem;
+  align-items: end;
+  color: var(--muted-strong);
+  font-size: 0.76rem;
 }
 
-label small {
-  color: var(--muted);
-  font-size: 0.58rem;
-  line-height: 1.4;
+.calculation label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
 }
 
-input {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 0.86rem;
+.calculation span {
+  line-height: 44px;
 }
 
 .check {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--text);
-  font-size: 0.78rem;
+  min-height: 36px;
 }
 
 .check input {
-  width: auto;
-}
-
-.primary,
-.danger {
-  margin-top: 6px;
-  min-height: 44px;
-  border: 0;
-  border-radius: 14px;
-  font-size: 0.86rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.primary {
-  background: var(--primary);
-  color: white;
-}
-
-.danger {
-  background: rgba(231, 79, 89, 0.1);
-  color: var(--danger);
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--primary);
 }
 </style>
