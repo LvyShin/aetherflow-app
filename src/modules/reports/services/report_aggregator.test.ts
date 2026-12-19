@@ -1,4 +1,6 @@
+import { ref } from 'vue'
 import { describe, expect, it } from 'vitest'
+import { useReportWorkspace } from '../composables/use_report_workspace'
 import type { TransactionView } from '../../transactions/models/transaction'
 import { buildReportPeriod } from './report_period'
 import {
@@ -100,5 +102,22 @@ describe('report aggregator', () => {
     expect(snapshot.yearCompare.map((item) => item.year)).toEqual([2024, 2025, 2026])
     expect(snapshot.yearCompare[1]?.expense).toBe(3000)
     expect(snapshot.yearCompare[2]?.expense).toBe(5000)
+  })
+
+  it('从对比进入指定年度时保持收入筛选，按月份汇总且不混入其他年份', () => {
+    const workspace = useReportWorkspace(ref([
+      transaction({ flowType: 'INCOME', amount: 7300, transactedAt: new Date(2025, 11, 31, 23, 59).getTime() }),
+      transaction({ flowType: 'INCOME', amount: 1000, transactedAt: new Date(2026, 0, 1).getTime() }),
+      transaction({ flowType: 'EXPENSE', amount: 500, transactedAt: new Date(2025, 11, 29).getTime() }),
+    ]))
+    workspace.setMode('COMPARE', new Date(2026, 0, 1))
+    workspace.setFocus('INCOME')
+    const year = workspace.snapshot.value.yearCompare.find(item => item.year === 2025)!
+    workspace.setMode('YEAR', new Date(year.year, 0, 1))
+    expect(workspace.period.value.label).toBe('2025年')
+    expect(workspace.snapshot.value.trend).toHaveLength(12)
+    expect(workspace.snapshot.value.trend[11].amount).toBe(7300)
+    expect(workspace.snapshot.value.summary.income).toBe(year.income)
+    expect(workspace.snapshot.value.focusedTransactions).toHaveLength(1)
   })
 })

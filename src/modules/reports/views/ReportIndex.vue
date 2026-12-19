@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
+import { reportYear } from '../../../router/modules/reports'
 import TransactionDetailSheet from '../../transactions/components/detail/TransactionDetailSheet.vue'
 import type { TransactionDraft, TransactionView } from '../../transactions/models/transaction'
 import { useTransactionDetailStore } from '../../transactions/stores/use_transaction_detail_store'
@@ -16,6 +18,9 @@ import ReportYearCompare from '../components/ReportYearCompare.vue'
 import { useReportWorkspace } from '../composables/use_report_workspace'
 
 const store = useTransactionStore()
+const route = useRoute()
+const router = useRouter()
+const yearDetail = computed(() => reportYear(route.query.year) !== null)
 const detailStore = useTransactionDetailStore()
 const editorStore = useTransactionEditorStore()
 const { transactions, accounts, categories, loading, error } = storeToRefs(store)
@@ -39,6 +44,24 @@ const {
   openCategory,
   closeCategory,
 } = useReportWorkspace(transactions)
+
+watch(() => route.fullPath, () => {
+  if (route.name !== 'Reports') return
+  const year = reportYear(route.query.year) ?? reportYear(route.query.compare)
+  if (year !== null) {
+    setMode(yearDetail.value ? 'YEAR' : 'COMPARE', new Date(year, 0, 1))
+    setFocus(route.query.focus === 'INCOME' ? 'INCOME' : 'EXPENSE')
+  } else {
+    setMode('MONTH', new Date())
+  }
+}, { immediate: true })
+
+async function openYear(year: number): Promise<void> {
+  // 将对比范围留在上一条历史记录中，系统返回键与页头返回行为一致。
+  const query = { compare: period.value.key, focus: focus.value }
+  await router.replace({ name: 'Reports', query })
+  await router.push({ name: 'Reports', query: { ...query, year } })
+}
 
 const focusTotal = computed(() =>
   focus.value === 'EXPENSE' ? snapshot.value.summary.expense : snapshot.value.summary.income,
@@ -81,6 +104,7 @@ function openDrilldownTransaction(transaction: TransactionView): void {
 <template>
   <div class="report-page">
     <ReportPeriodBar
+      :year-detail="yearDetail"
       :focus="focus"
       :label="period.label"
       :mode="mode"
@@ -104,6 +128,7 @@ function openDrilldownTransaction(transaction: TransactionView): void {
         v-if="mode === 'COMPARE'"
         :focus="focus"
         :items="snapshot.yearCompare"
+        @select="openYear"
       />
 
       <template v-else>

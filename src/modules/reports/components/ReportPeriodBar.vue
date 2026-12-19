@@ -5,6 +5,7 @@ defineProps<{
   mode: ReportPeriodMode
   focus: ReportFlowFocus
   label: string
+  yearDetail?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -23,7 +24,7 @@ const modes: Array<{ id: ReportPeriodMode; label: string }> = [
 
 <template>
   <section class="period-bar">
-    <div class="mode-tabs">
+    <div v-if="!yearDetail" class="mode-tabs">
       <button
         v-for="item in modes"
         :key="item.id"
@@ -35,7 +36,8 @@ const modes: Array<{ id: ReportPeriodMode; label: string }> = [
       </button>
     </div>
 
-    <div class="period-stepper">
+    <strong v-if="yearDetail" class="year-title">{{ label }}收支明细</strong>
+    <div v-else class="period-stepper">
       <button type="button" aria-label="上一周期" @click="emit('step', -1)">‹</button>
       <strong>{{ label }}</strong>
       <button type="button" aria-label="下一周期" @click="emit('step', 1)">›</button>
@@ -61,6 +63,11 @@ const modes: Array<{ id: ReportPeriodMode; label: string }> = [
 </template>
 
 <style scoped>
+.year-title {
+  padding: 10px 4px 0;
+  font-size: 1rem;
+}
+
 .period-bar {
   display: grid;
   gap: 12px;

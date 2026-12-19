@@ -8,6 +8,8 @@ const props = defineProps<{
   focus: 'EXPENSE' | 'INCOME'
 }>()
 
+const emit = defineEmits<{ select: [year: number] }>()
+
 const maxAmount = computed(() =>
   Math.max(...props.items.map((item) => (props.focus === 'EXPENSE' ? item.expense : item.income)), 1),
 )
@@ -17,24 +19,25 @@ const maxAmount = computed(() =>
   <section class="compare-card">
     <header>
       <strong>年份对比</strong>
-      <span>近 {{ items.length }} 年{{ focus === 'EXPENSE' ? '支出' : '收入' }}</span>
+      <span>近 {{ items.length }} 年{{ focus === 'EXPENSE' ? '支出' : '收入' }} · 点击年份查看详情</span>
     </header>
     <div class="bars">
-      <div v-for="item in items" :key="item.year" class="bar-col">
+      <button
+        v-for="item in items" :key="item.year" class="bar-col" type="button"
+        :aria-label="`查看 ${item.year} 年${focus === 'EXPENSE' ? '支出' : '收入'}详情`"
+        @click="emit('select', item.year)"
+      >
         <strong>¥{{ formatCents(focus === 'EXPENSE' ? item.expense : item.income) }}</strong>
-        <div class="track">
+        <span class="track">
           <i
             :class="{ income: focus === 'INCOME' }"
             :style="{
-              height: `${Math.max(
-                ((focus === 'EXPENSE' ? item.expense : item.income) / maxAmount) * 100,
-                4,
-              )}%`,
+              height: `${((focus === 'EXPENSE' ? item.expense : item.income) / maxAmount) * 100}%`,
             }"
           />
-        </div>
-        <span>{{ item.year }}</span>
-      </div>
+        </span>
+        <span class="year">{{ item.year }} ›</span>
+      </button>
     </div>
   </section>
 </template>
@@ -66,7 +69,8 @@ header span {
 
 .bars {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
   align-items: end;
   min-height: 180px;
@@ -74,6 +78,11 @@ header span {
 
 .bar-col {
   display: grid;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
   grid-template-rows: auto 1fr auto;
   gap: 8px;
   justify-items: center;
@@ -81,6 +90,8 @@ header span {
 }
 
 .bar-col strong {
+  overflow-wrap: anywhere;
+  min-width: 0;
   font-size: 0.58rem;
   color: var(--muted-strong);
   text-align: center;
@@ -107,8 +118,9 @@ header span {
   background: linear-gradient(180deg, #63d8b1, var(--income));
 }
 
-.bar-col span {
-  color: var(--muted);
-  font-size: 0.64rem;
+.year {
+  color: var(--primary);
+  font-size: 0.7rem;
+  font-weight: 700;
 }
 </style>

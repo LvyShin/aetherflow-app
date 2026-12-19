@@ -26,9 +26,9 @@ export function useReportWorkspace(transactions: Ref<TransactionView[]>) {
     snapshot.value.categories.find((item) => item.categoryId === selectedCategoryId.value) ?? null,
   )
 
-  function setMode(nextMode: ReportPeriodMode): void {
+  function setMode(nextMode: ReportPeriodMode, anchor = period.value.start): void {
     mode.value = nextMode
-    period.value = buildReportPeriod(nextMode, period.value.start)
+    period.value = buildReportPeriod(nextMode, anchor)
     selectedCategoryId.value = null
   }
 

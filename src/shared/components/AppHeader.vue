@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { reportYear } from '../../router/modules/reports'
 import AppIcon from './AppIcon.vue'
 import { useTransactionSelectionStore } from '../../modules/transactions/stores/use_transaction_selection_store'
 
 const route = useRoute()
 const router = useRouter()
 const selectionStore = useTransactionSelectionStore()
-const title = computed(() => String(route.meta.title ?? '记账'))
-const showBack = computed(() => Boolean(route.meta.showBack))
-const backLabel = computed(() => String(route.meta.backLabel ?? '上一页'))
+const yearDetail = computed(() => route.name === 'Reports' && reportYear(route.query.year) !== null)
+const title = computed(() => yearDetail.value ? '年度详情' : String(route.meta.title ?? '记账'))
+const showBack = computed(() => yearDetail.value || Boolean(route.meta.showBack))
+const backLabel = computed(() => yearDetail.value ? '年份对比' : String(route.meta.backLabel ?? '上一页'))
 const isTransactions = computed(() => route.name === 'Transactions')
 
 watch(
@@ -29,6 +31,13 @@ function openSearch(): void {
 }
 
 function goBack(): void {
+  if (yearDetail.value) {
+    const compare = reportYear(route.query.compare) ?? reportYear(route.query.year)
+    const target = { name: 'Reports', query: { compare, focus: route.query.focus } }
+    if (window.history.state?.back === router.resolve(target).fullPath) router.back()
+    else void router.replace(target)
+    return
+  }
   router.push(String(route.meta.backTo ?? '/transactions'))
 }
 </script>
