@@ -64,6 +64,7 @@ const modes: Array<{ id: ReportPeriodMode; label: string }> = [
 .period-bar {
   display: grid;
   gap: 12px;
+  margin: 4px 0 4px 0;
 }
 
 .mode-tabs,

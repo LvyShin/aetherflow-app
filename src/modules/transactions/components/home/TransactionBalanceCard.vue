@@ -45,6 +45,7 @@ const emit = defineEmits<{ togglePrivacy: [] }>()
 .asset-card {
   position: relative;
   overflow: hidden;
+  margin: 4px 0 4px 0;
   padding: 20px;
   border: 1px solid rgba(225, 184, 104, 0.3);
   border-radius: 26px;

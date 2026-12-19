@@ -70,6 +70,7 @@ const emit = defineEmits<{
   display: grid;
   gap: 14px;
   padding: 16px;
+  margin: 4px 0 4px 0;
   border: 1px solid var(--line);
   border-radius: 24px;
   background: var(--surface);

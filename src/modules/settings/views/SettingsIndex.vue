@@ -122,6 +122,7 @@ async function resetAllData(): Promise<void> {
   display: grid;
   gap: 12px;
   padding-bottom: 12px;
+  margin: 4px 0 4px 0;
 }
 
 .hero-card,
