@@ -36,10 +36,8 @@ defineProps<{ message: string }>()
   opacity: 0;
 }
 
-@media (prefers-color-scheme: dark) {
-  .toast-message {
-    background: rgba(235, 239, 251, 0.94);
-    color: #171b25;
-  }
+:root[data-theme='dark'] .toast-message {
+  background: rgba(235, 239, 251, 0.94);
+  color: #171b25;
 }
 </style>

@@ -3,6 +3,9 @@ export type AppIconName =
   | 'search'
   | 'chart'
   | 'settings'
+  | 'sun'
+  | 'moon'
+  | 'system'
   | 'wallet'
   | 'vehicle'
   | 'record'
@@ -38,7 +41,14 @@ withDefaults(defineProps<{ name: AppIconName; size?: number }>(), { size: 20 })
     <template v-else-if="name === 'chart'">
       <path d="M4 19V9m6 10V5m5 14v-7m5 7V3" />
     </template>
-    <template v-else-if="name === 'settings'">
+    <template v-else-if="name === 'system'">
+      <rect x="3" y="4" width="18" height="13" rx="2" />
+      <path d="M12 17v4m-4 0h8" />
+    </template>
+    <template v-else-if="name === 'moon'">
+      <path d="M20.7 14A9 9 0 0 1 10 3.3 9 9 0 1 0 20.7 14Z" />
+    </template>
+    <template v-else-if="name === 'settings' || name === 'sun'">
       <circle cx="12" cy="12" r="3" />
       <path d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.4-6.4-1.4 1.4M7 17l-1.4 1.4m12.8 0L17 17M7 7 5.6 5.6" />
     </template>

@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { reportYear } from '../../router/modules/reports'
 import AppIcon from './AppIcon.vue'
+import BaseSheet from './BaseSheet.vue'
+import { currentTheme, setTheme, themeLabels, themeMode, type ThemeMode } from '../platform/appearance'
 import { useTransactionSelectionStore } from '../../modules/transactions/stores/use_transaction_selection_store'
 
 const route = useRoute()
@@ -13,10 +15,17 @@ const title = computed(() => yearDetail.value ? '年度详情' : String(route.me
 const showBack = computed(() => yearDetail.value || Boolean(route.meta.showBack))
 const backLabel = computed(() => yearDetail.value ? '年份对比' : String(route.meta.backLabel ?? '上一页'))
 const isTransactions = computed(() => route.name === 'Transactions')
+const themeOpen = ref(false)
+
+function chooseTheme(mode: ThemeMode): void {
+  setTheme(mode)
+  themeOpen.value = false
+}
 
 watch(
   () => route.name,
   (routeName) => {
+    themeOpen.value = false
     if (routeName !== 'Transactions') selectionStore.cancel()
   },
 )
@@ -85,15 +94,53 @@ function goBack(): void {
         <button class="header-action" aria-label="报表" @click="router.push('/reports')">
           <AppIcon name="chart" />
         </button>
-        <button class="header-action" aria-label="设置" @click="router.push('/settings')">
-          <AppIcon name="settings" />
+        <button
+          class="header-action" aria-label="切换主题" aria-haspopup="dialog"
+          :title="`背景主题：${themeLabels[themeMode]}`" @click="themeOpen = true"
+        >
+          <AppIcon :name="currentTheme === 'dark' ? 'moon' : 'sun'" />
         </button>
       </template>
     </div>
+    <BaseSheet :open="themeOpen" label="背景主题" content-class="centered" @close="themeOpen = false">
+      <div class="theme-picker" @keydown.esc="themeOpen = false">
+        <strong>背景主题</strong>
+        <button
+          v-for="(label, mode) in themeLabels" :key="mode" type="button"
+          :aria-pressed="themeMode === mode" @click="chooseTheme(mode)"
+        >
+          <AppIcon :name="mode === 'system' ? 'system' : mode === 'dark' ? 'moon' : 'sun'" />
+          {{ label }}
+          <span v-if="themeMode === mode" aria-hidden="true">✓</span>
+        </button>
+        <button type="button" class="cancel" @click="themeOpen = false">取消</button>
+      </div>
+    </BaseSheet>
   </header>
 </template>
 
 <style scoped>
+.theme-picker { display: grid; gap: 8px; }
+.theme-picker strong { margin: 0 0 6px; text-align: center; }
+.theme-picker button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.theme-picker button[aria-pressed="true"] {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: currentColor;
+}
+.theme-picker span { margin-left: auto; }
+.theme-picker .cancel { justify-content: center; color: var(--muted-strong); }
+
 .app-header {
   position: sticky;
   top: 0;

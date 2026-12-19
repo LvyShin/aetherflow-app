@@ -78,24 +78,22 @@ defineEmits<{ open: [] }>()
   font-weight: 750;
 }
 
-@media (prefers-color-scheme: dark) {
-  .yesterday-card {
-    border-color: #253a5e;
-    background: linear-gradient(135deg, #17233a, #141b2a);
-  }
+:root[data-theme='dark'] .yesterday-card {
+  border-color: #253a5e;
+  background: linear-gradient(135deg, #17233a, #141b2a);
+}
 
-  .calendar-mark {
-    background: #20395f;
-    color: #8bb6ff;
-  }
+:root[data-theme='dark'] .calendar-mark {
+  background: #20395f;
+  color: #8bb6ff;
+}
 
-  .yesterday-copy small {
-    color: var(--muted);
-  }
+:root[data-theme='dark'] .yesterday-copy small {
+  color: var(--muted);
+}
 
-  .open-label {
-    color: #8bb6ff;
-  }
+:root[data-theme='dark'] .open-label {
+  color: #8bb6ff;
 }
 
 @media (max-width: 360px) {

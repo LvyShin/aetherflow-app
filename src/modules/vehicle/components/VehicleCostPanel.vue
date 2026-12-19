@@ -393,10 +393,8 @@ header span,
   background: linear-gradient(180deg, #7b91ff, var(--primary));
 }
 
-@media (prefers-color-scheme: dark) {
-  .total-card {
-    background: linear-gradient(135deg, #1a2a47 0%, #162238 100%);
-    color: #f3f7ff;
-  }
+:root[data-theme='dark'] .total-card {
+  background: linear-gradient(135deg, #1a2a47 0%, #162238 100%);
+  color: #f3f7ff;
 }
 </style>

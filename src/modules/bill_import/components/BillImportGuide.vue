@@ -112,19 +112,17 @@ p {
   color: #405774;
 }
 
-@media (prefers-color-scheme: dark) {
-  .guide-card {
-    border-color: #243c66;
-    background: linear-gradient(135deg, #17243a, #131b2a);
-  }
+:root[data-theme='dark'] .guide-card {
+  border-color: #243c66;
+  background: linear-gradient(135deg, #17243a, #131b2a);
+}
 
-  h2 {
-    color: #edf3ff;
-  }
+:root[data-theme='dark'] h2 {
+  color: #edf3ff;
+}
 
-  p,
-  .tutorial-content p {
-    color: #a4b0c3;
-  }
+:root[data-theme='dark'] p,
+:root[data-theme='dark'] .tutorial-content p {
+  color: #a4b0c3;
 }
 </style>

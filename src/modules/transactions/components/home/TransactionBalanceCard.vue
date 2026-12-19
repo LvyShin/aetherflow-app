@@ -141,24 +141,25 @@ const emit = defineEmits<{ togglePrivacy: [] }>()
   color: #c8504f;
 }
 
-@media (prefers-color-scheme: dark) {
-  .asset-card {
-    border-color: #493a21;
-    background:
-      radial-gradient(circle at 96% 5%, rgba(255, 255, 255, 0.08), transparent 32%),
-      linear-gradient(135deg, #3b2e17 0%, #2a210f 100%);
-    color: #fff0d3;
-  }
+:root[data-theme='dark'] .asset-card {
+  border-color: #493a21;
+  background:
+    radial-gradient(circle at 96% 5%, rgba(255, 255, 255, 0.08), transparent 32%),
+    linear-gradient(135deg, #3b2e17 0%, #2a210f 100%);
+  color: #fff0d3;
+}
 
-  .asset-eyebrow,
-  .asset-summary-grid span,
-  .asset-balance span {
-    color: #c6a66b;
-  }
+:root[data-theme='dark'] .asset-eyebrow,
+:root[data-theme='dark'] .asset-summary-grid span,
+:root[data-theme='dark'] .asset-balance span {
+  color: #c6a66b;
+}
 
-  .privacy-button {
-    background: rgba(255, 255, 255, 0.08);
-    color: #e7c993;
-  }
+:root[data-theme='dark'] .asset-balance strong { color: #72dbb4; }
+:root[data-theme='dark'] .asset-balance strong.negative { color: var(--danger); }
+
+:root[data-theme='dark'] .privacy-button {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e7c993;
 }
 </style>

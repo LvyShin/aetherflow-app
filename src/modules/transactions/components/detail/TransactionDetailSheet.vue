@@ -283,9 +283,7 @@ function requestDelete(): void {
   color: white;
 }
 
-@media (prefers-color-scheme: dark) {
-  .category-emoji {
-    background: #302719;
-  }
+:root[data-theme='dark'] .category-emoji {
+  background: #302719;
 }
 </style>
