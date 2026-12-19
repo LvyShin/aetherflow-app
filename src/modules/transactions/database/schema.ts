@@ -47,4 +47,6 @@ export const TRANSACTION_IMPORT_SCHEMA_SQL = `
     reference_hash TEXT NOT NULL,
     UNIQUE(transaction_id, channel)
   );
+  CREATE INDEX IF NOT EXISTS idx_receipt_reference
+    ON payment_receipts(reference_hash, channel);
 `

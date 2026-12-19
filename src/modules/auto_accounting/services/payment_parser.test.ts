@@ -40,6 +40,8 @@ describe('payment_parser', () => {
 
   it.each([
     ['微信支付', '收到转账18.50元', 1850, 'INCOME'],
+    ['微信红包', '你领取了一个红包1.00元', 100, 'INCOME'],
+    ['支付宝', '打车支付成功，实付17.77元', 1777, 'EXPENSE'],
     ['微信支付', '你向测试商户转账 18.50', 1850, 'EXPENSE'],
     ['微信支付', '对方已收款，转账金额：¥50.00', 5000, 'EXPENSE'],
     ['微信收款助手', '微信收款 ３０．５０元', 3050, 'INCOME'],
@@ -68,5 +70,13 @@ describe('payment_parser', () => {
     '消费USD 23.00', '支付0.00元，余额99元', '支付成功，手续费3元', '支付成功，优惠10元',
   ])('不把非交易或不明确金额入账：%s', (text) => {
     expect(parsePaymentText('微信支付', text, Date.now())).toBeNull()
+  })
+
+  it.each(['2元消费券已放入卡包', '2元消费红包已放入卡包', '消费2元享折扣'])('拒绝卡包营销：%s', text => {
+    expect(parsePaymentText('卡包', text, Date.now())).toBeNull()
+  })
+
+  it('不把原转账退还作为新的收入', () => {
+    expect(parsePaymentText('微信支付', '转账10元，已退还', Date.now())).toBeNull()
   })
 })

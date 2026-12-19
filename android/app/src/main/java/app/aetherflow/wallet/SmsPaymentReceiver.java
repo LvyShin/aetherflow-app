@@ -44,16 +44,21 @@ public class SmsPaymentReceiver extends BroadcastReceiver {
             return;
         }
 
+        JSObject event = paymentEvent(sender, body, sentAt, System.currentTimeMillis());
+        AutoAccountingPlugin.emitPaymentEvent(context.getApplicationContext(), event);
+    }
+
+    /** 广播与历史对账使用同一事件标识，避免同一条短信重复入账。 */
+    static JSObject paymentEvent(String sender, String body, long sentAt, long receivedAt) {
         JSObject event = new JSObject();
         event.put("channel", "sms");
         event.put("packageName", "android.telephony.sms");
         event.put("title", sender);
         event.put("text", body);
-        long receivedAt = System.currentTimeMillis();
         long timestamp = sentAt > 0 && sentAt <= receivedAt ? sentAt : receivedAt;
         event.put("postedAt", timestamp);
         String key = sender + ":" + timestamp + ":" + body;
         event.put("eventId", "sms:" + UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)));
-        AutoAccountingPlugin.emitPaymentEvent(context.getApplicationContext(), event);
+        return event;
     }
 }

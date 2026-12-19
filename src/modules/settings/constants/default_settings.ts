@@ -66,7 +66,7 @@ export const AUTO_ACCOUNTING_CHANNELS: Array<{
   {
     id: 'sms',
     label: '银行卡短信',
-    description: '仅接收新交易短信，不扫描历史收件箱',
+    description: '实时接收新交易短信，历史对账需另行确认',
   },
   {
     id: 'wechat',

@@ -2,11 +2,21 @@ package app.aetherflow.wallet;
 
 import org.junit.Test;
 
+import java.util.Calendar;
+import java.util.GregorianCalendar;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class PaymentSignalsTest {
+    @Test
+    public void historyStartsAtLocalMidnightTwoDaysEarlier() {
+        Calendar end = new GregorianCalendar(2027, Calendar.JANUARY, 1, 23, 59, 59);
+        Calendar start = new GregorianCalendar(2026, Calendar.DECEMBER, 30);
+        assertEquals(start.getTimeInMillis(), BankSmsReconciliation.startOfWindow(end.getTimeInMillis()));
+    }
+
     @Test
     public void acceptsBankReceiptsOnly() {
         assertTrue(PaymentSignals.acceptsSms("+8695555", "【招商银行】尾号1234卡快捷支付1,234.56元，余额3000元"));

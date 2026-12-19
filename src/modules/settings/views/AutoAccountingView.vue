@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { AUTO_ACCOUNTING_CHANNELS } from '../constants/default_settings'
 import type { AutoAccountingChannel } from '../models/settings'
@@ -9,6 +9,7 @@ import { accountingError, processPendingPayments } from '../../auto_accounting/s
 import { AutoAccounting, type AccountingDiagnostics, type SignalReason } from '../../../plugins/auto_accounting'
 import { getPlatformName } from '../../../shared/platform/native_runtime'
 
+const PaymentReconciliation = defineAsyncComponent(() => import('../../auto_accounting/components/PaymentReconciliation.vue'))
 const store = useSettingsStore()
 const { autoAccounting, autoAccountingDays, loading } = storeToRefs(store)
 const disabledSources = computed(() => AUTO_ACCOUNTING_CHANNELS
@@ -129,6 +130,8 @@ async function openChannelSettings(channel: AutoAccountingChannel): Promise<void
         @update:model-value="store.setAutoAccountingEnabled"
       />
     </section>
+
+    <PaymentReconciliation />
 
     <p v-if="native && readError" class="hint" role="alert">无法读取监听状态，请重新打开应用。</p>
     <template v-else-if="native && state">

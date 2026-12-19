@@ -1,6 +1,7 @@
 package app.aetherflow.wallet;
 
 import android.Manifest;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -33,6 +34,10 @@ import java.util.Map;
         @Permission(
             alias = "sms",
             strings = { Manifest.permission.RECEIVE_SMS }
+        ),
+        @Permission(
+            alias = "smsHistory",
+            strings = { Manifest.permission.READ_SMS }
         )
     }
 )
@@ -191,6 +196,38 @@ public class AutoAccountingPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("granted", getPermissionState("sms") == PermissionState.GRANTED);
         call.resolve(result);
+    }
+
+    @PluginMethod
+    public void reviewBankSms(PluginCall call) {
+        // 即使 Android 将短信权限合并授予，也必须逐次获得用户确认。
+        mainHandler.post(() -> new AlertDialog.Builder(getActivity())
+            .setTitle("核对近三天银行短信？")
+            .setMessage("系统的读取权限涵盖短信收件箱。本次仅在本机筛选前天零点至今的银行交易短信，不上传、不标为已读，也不会直接写入账本。")
+            .setNegativeButton("取消", (dialog, which) -> call.reject("已取消短信对账"))
+            .setOnCancelListener(dialog -> call.reject("已取消短信对账"))
+            .setPositiveButton("同意并核对", (dialog, which) -> {
+                if (getPermissionState("smsHistory") == PermissionState.GRANTED) {
+                    historyPermissionCallback(call);
+                } else {
+                    requestPermissionForAlias("smsHistory", call, "historyPermissionCallback");
+                }
+            }).show());
+    }
+
+    @PermissionCallback
+    private void historyPermissionCallback(PluginCall call) {
+        if (getPermissionState("smsHistory") != PermissionState.GRANTED) {
+            call.reject("未获得读取短信权限，可改用本地账单文件对账");
+            return;
+        }
+        getBridge().execute(() -> {
+            try {
+                call.resolve(BankSmsReconciliation.read(getContext().getContentResolver()));
+            } catch (RuntimeException error) {
+                call.reject("系统无法读取短信，请检查权限或改用账单文件");
+            }
+        });
     }
 
     private boolean hasSmsPermission() {

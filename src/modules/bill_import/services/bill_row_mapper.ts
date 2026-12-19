@@ -17,7 +17,10 @@ interface MappedRows {
   skippedRows: number
 }
 
-const IGNORED_STATUS_KEYWORDS = ['退款', '关闭', '失败', '撤销', '取消']
+const IGNORED_STATUS_KEYWORDS = [
+  '退款', '退回', '退还', '关闭', '失败', '撤销', '取消', '待支付', '待付款', '待收款',
+  '待领取', '未支付', '未付款', '处理中', '未完成', '待确认', '待到账', '未收款',
+]
 
 export async function mapBillRows(
   matrix: unknown[][],
@@ -58,7 +61,7 @@ export async function mapBillRows(
       issues.push({ row: sourceRow, message: '收支类型无法识别' })
       continue
     }
-    const category = guessBillCategory(`${peer} ${goods}`, flowType)
+    const category = guessBillCategory(`${readCell(row, detection.columns.type)} ${peer} ${goods}`, flowType)
     const account = resolveAccount(detection.channel, readCell(row, detection.columns.method))
     const rawTransactionId = readCell(row, detection.columns.transactionId)
     const externalId = await createBillFingerprint([
@@ -114,8 +117,11 @@ function parseBillFlow(flow: string): CategoryFlowType | null {
 }
 
 function resolveAccount(channel: BillChannel, paymentMethod: string) {
-  if (paymentMethod.includes('招商') || paymentMethod.includes('银行卡')) {
+  if (/招商银行|招行/.test(paymentMethod)) {
     return { id: 'account:bank', name: '招商银行卡' }
+  }
+  if (/银行|储蓄卡|借记卡|信用卡/.test(paymentMethod)) {
+    return { id: 'account:card', name: '其他银行卡' }
   }
   return channel === 'WECHAT'
     ? { id: 'account:wechat', name: '微信支付' }

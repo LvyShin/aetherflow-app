@@ -17,6 +17,10 @@ import type {
   TransactionView,
 } from '../models/transaction'
 import { normalizeTransactionDraft } from '../services/transaction_validator'
+import {
+  comparePayments, confirmedDrafts, REVIEW_WINDOW_MS,
+  type LedgerEvidence, type ReconciliationBatch, type ReconciliationReview,
+} from '../services/reconciliation'
 import { findPaymentMatch, recordPaymentReceipt } from './payment_receipts'
 import type { TransactionRepository } from './transaction_repository'
 import { mapTransactionRow, type TransactionRow } from './transaction_row_mapper'
@@ -152,6 +156,33 @@ export class SqliteTransactionRepository implements TransactionRepository {
     drafts: TransactionDraft[],
     batchId: string,
   ): Promise<TransactionImportResult> {
+    return this.writeTransactions(drafts, batchId)
+  }
+
+  reviewPayments(batch: ReconciliationBatch): ReconciliationReview {
+    const evidence = this.getDatabase().query<LedgerEvidence>(
+      `SELECT t.id, t.version, t.amount, t.flow_type AS flowType, t.transacted_at AS transactedAt,
+              t.account_id AS accountId, COALESCE(t.merchant, '') AS merchant,
+              COALESCE(t.source_tag, '') AS sourceTag,
+              t.external_id AS externalId, t.is_deleted AS deleted,
+              r.fingerprint, r.reference_hash AS reference, r.channel
+         FROM transactions t LEFT JOIN payment_receipts r ON r.transaction_id = t.id
+        WHERE t.transacted_at BETWEEN ? AND ?
+        ORDER BY t.transacted_at DESC, t.id`,
+      [batch.start - REVIEW_WINDOW_MS, batch.end + REVIEW_WINDOW_MS],
+    )
+    return comparePayments(batch, evidence)
+  }
+
+  commitReview(review: ReconciliationReview, selected: string[]): Promise<TransactionImportResult> {
+    // 复核到 SQLite 写事务之间不能 await，避免与实时通知交错入账。
+    const drafts = confirmedDrafts(review, this.reviewPayments(review.batch), selected)
+    return this.writeTransactions(drafts, review.batch.id, true)
+  }
+
+  private async writeTransactions(
+    drafts: TransactionDraft[], batchId: string, reviewed = false,
+  ): Promise<TransactionImportResult> {
     if (drafts.length === 0) return { inserted: 0, duplicates: 0, batchId }
     const normalized = drafts.map(normalizeTransactionDraft)
     const externalIds = normalized
@@ -166,7 +197,7 @@ export class SqliteTransactionRepository implements TransactionRepository {
         const externalId = transaction.externalId ?? null
         if (externalId && (existing.has(externalId) || seen.has(externalId))) continue
         if (externalId) seen.add(externalId)
-        const match = findPaymentMatch(this.getDatabase(), transaction)
+        const match = findPaymentMatch(this.getDatabase(), transaction, reviewed)
         if (match) {
           recordPaymentReceipt(this.getDatabase(), match, transaction)
           continue

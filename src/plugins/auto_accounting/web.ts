@@ -31,6 +31,10 @@ export class AutoAccountingWeb extends WebPlugin implements AutoAccountingPlugin
     return { granted: false }
   }
 
+  async reviewBankSms(): Promise<never> {
+    throw this.unimplemented('仅 Android 支持银行短信对账')
+  }
+
   async getPendingEvents(): Promise<PendingPaymentEventsResult> {
     return { events: [] }
   }

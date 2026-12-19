@@ -8,6 +8,7 @@ import type {
   TransactionView,
 } from '../models/transaction'
 import { SqliteTransactionRepository } from '../repositories/sqlite_transaction_repository'
+import type { ReconciliationBatch, ReconciliationReview } from '../services/reconciliation'
 import { formatCents } from '../../../shared/utils/money'
 import {
   calculateTransactionTotals,
@@ -96,6 +97,18 @@ export const useTransactionStore = defineStore('transactions', () => {
     return result
   }
 
+  async function reviewPayments(batch: ReconciliationBatch): Promise<ReconciliationReview> {
+    await ensureReady()
+    return repository.reviewPayments(batch)
+  }
+
+  async function commitReview(review: ReconciliationReview, selected: string[]): Promise<TransactionImportResult> {
+    await ensureReady()
+    const result = await repository.commitReview(review, selected)
+    await refreshTransactions()
+    return result
+  }
+
   async function deleteTransaction(id: string): Promise<void> {
     await repository.deleteTransaction(id)
     await refreshTransactions()
@@ -173,6 +186,8 @@ export const useTransactionStore = defineStore('transactions', () => {
     createTransaction,
     updateTransaction,
     importTransactions,
+    reviewPayments,
+    commitReview,
     deleteTransaction,
     deleteTransactions,
     reloadCategories,

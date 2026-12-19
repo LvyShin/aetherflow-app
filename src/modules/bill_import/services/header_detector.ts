@@ -24,7 +24,8 @@ export function detectBillHeader(matrix: Matrix, fileName: string): BillHeaderDe
       return {
         headerIndex: rowIndex,
         columns,
-        channel: detectChannel(matrix, fileName),
+        // 商户名和商品说明可能提到另一支付平台，不能据此推断文件来源。
+        channel: detectChannel(matrix.slice(0, rowIndex + 1), fileName),
       }
     }
   }
@@ -51,7 +52,8 @@ function detectChannel(matrix: Matrix, fileName: string): BillChannel {
     .flat()
     .map(normalizeCell)
     .join(' ')
-  const source = `${fileName} ${headerText}`.toLowerCase()
+  const source = `${headerText} ${fileName}`.toLowerCase()
+  if (/支付宝|alipay/.test(headerText)) return 'ALIPAY'
   if (source.includes('微信') || source.includes('wechat') || source.includes('wxpay')) {
     return 'WECHAT'
   }

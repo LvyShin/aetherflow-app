@@ -54,6 +54,7 @@ export interface AutoAccountingPlugin {
   openNotificationAccessSettings(): Promise<void>
   openChannelSettings(options: { channel: AutoAccountingChannel }): Promise<void>
   requestSmsPermission(): Promise<PermissionStatusResult>
+  reviewBankSms(): Promise<PendingPaymentEventsResult & { truncated: boolean; end: number }>
   getPendingEvents(): Promise<PendingPaymentEventsResult>
   finishEvent(options: { eventId: string; outcome: PaymentOutcome }): Promise<void>
   addListener(

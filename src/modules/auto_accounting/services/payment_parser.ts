@@ -22,6 +22,8 @@ export interface ParsedPayment {
 
 // 先排除未发生的交易、验证码和营销信息，再判断方向，最后提取交易金额。
 const INVALID = [
+  /消费券|消费红包|优惠红包|抵扣券|券包|已放入卡包|存入卡包|待使用|领取权益|可抵扣|限时领取/,
+  /(?:转账|红包).{0,36}(?:已退还|已退回|已原路退回)|(?:已退还|已退回).{0,16}(?:转账|红包)/,
   /验证码|校验码|动态码|动态密码|取件码|付款码(?!支付成功)|安全码|短信密码|授权码/,
   /失败|未成功|未完成|未付款|未支付|未收款|待(?:付款|支付|收款|领取|确认|入账|到账|处理)|处理中|退款中|退款申请|申请退款|退款审核|预计.{0,12}到账|已取消|已关闭|已撤销|将于|即将/,
   /请.{0,8}(?:付款|支付|转账|收款|领取)|需支付|预约扣款|余额不足|支付有礼|满\s*\d+\s*减|最高可|可领|点击领取|最低还款|应还款|还款提醒|笔交易汇总|累计消费|消费汇总|今日共|本月共/,
@@ -50,6 +52,7 @@ export function parsePaymentText(
   const combined = `${title}\n${text}`.normalize('NFKC')
     .replace(/[\u200b-\u200f\ufeff]/g, '').replace(/帐/g, '账').trim()
   if (!combined || INVALID.some((pattern) => pattern.test(combined))) return null
+  if (title.includes('卡包') && !/支付成功|付款成功|扣款成功|实付金额|收款成功/.test(text)) return null
   if (/优惠券|代金券|立减金|应付金额|满减|折扣券/.test(combined) && !/实付|实际支付|实收/.test(combined)) return null
   const flowType = detectFlowType(combined)
   if (!flowType) return null
@@ -139,7 +142,7 @@ function extractAmountCents(text: string): number | null {
 function detectFlowType(text: string): CategoryFlowType | null {
   if (REFUND.test(text)) return 'INCOME'
   if (/(?:对方|收款人|好友)已(?:收款|收钱|领取)|已向.{1,24}转账|转账支出|消费入账|转账已被接收/.test(text)) return 'EXPENSE'
-  if (INCOME.test(text)) return 'INCOME'
+  if (INCOME.test(text) || /(?:你|您)领取了.{0,12}红包/.test(text)) return 'INCOME'
   if (EXPENSE.test(text)) return 'EXPENSE'
   if (/(?:收款|收钱)[:\s]*[¥\d]/.test(text)) return 'INCOME'
   if (/(?:付款|支付)[:\s]*(?:人民币|¥|\d)/.test(text)) return 'EXPENSE'
