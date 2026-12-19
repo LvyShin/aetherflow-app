@@ -24,8 +24,11 @@ export class SqliteSettingsRepository implements SettingsRepository {
   }
 
   async loadSnapshot(): Promise<AppSettingsSnapshot> {
+    const autoAccounting = this.readJson(SETTINGS_KEYS.autoAccounting, DEFAULT_AUTO_ACCOUNTING)
+    // 升级只补齐新增来源，不覆盖用户明确关闭的渠道。
+    autoAccounting.channels = { ...DEFAULT_AUTO_ACCOUNTING.channels, ...autoAccounting.channels }
     return {
-      autoAccounting: this.readJson(SETTINGS_KEYS.autoAccounting, DEFAULT_AUTO_ACCOUNTING),
+      autoAccounting,
       notifications: this.readJson(SETTINGS_KEYS.notifications, DEFAULT_NOTIFICATIONS),
       features: this.readJson(SETTINGS_KEYS.features, DEFAULT_FEATURES),
       ai: this.readJson(SETTINGS_KEYS.ai, DEFAULT_AI_CONFIG),

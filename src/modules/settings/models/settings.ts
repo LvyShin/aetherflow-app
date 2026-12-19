@@ -4,7 +4,9 @@ export type AutoAccountingChannel =
   | 'alipay'
   | 'unionpay'
   | 'jd'
+  | 'taobao'
   | 'meituan'
+  | 'douyin'
 
 export interface AutoAccountingSettings {
   enabled: boolean

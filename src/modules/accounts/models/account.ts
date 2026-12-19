@@ -1,4 +1,4 @@
-export type AccountType = 'WECHAT' | 'ALIPAY' | 'BANK_CARD' | 'CASH'
+export type AccountType = 'WECHAT' | 'ALIPAY' | 'BANK_CARD' | 'CASH' | 'PLATFORM'
 
 export interface AccountEntity {
   id: string

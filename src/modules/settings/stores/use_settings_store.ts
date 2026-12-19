@@ -32,6 +32,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const error = ref('')
   let initialized = false
   let notificationsSynced = false
+  let initializePromise: Promise<void> | null = null
 
   const autoAccountingDays = computed(() => {
     if (!autoAccounting.value.enabled) return 0
@@ -46,7 +47,17 @@ export const useSettingsStore = defineStore('settings', () => {
   )
 
   async function initialize(): Promise<void> {
-    if (initialized || loading.value) return
+    if (initialized) return
+    if (initializePromise) return initializePromise
+    initializePromise = doInitialize()
+    try {
+      await initializePromise
+    } finally {
+      initializePromise = null
+    }
+  }
+
+  async function doInitialize(): Promise<void> {
     loading.value = true
     error.value = ''
     try {

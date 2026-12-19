@@ -1,31 +1,60 @@
+import { App } from '@capacitor/app'
 import type { PluginListenerHandle } from '@capacitor/core'
-import { AutoAccounting, type RawPaymentEvent } from '../../../plugins/auto_accounting'
-import { isNativePlatform } from '../../../shared/platform/native_runtime'
+import { ref } from 'vue'
+import { AutoAccounting, type PaymentOutcome, type RawPaymentEvent } from '../../../plugins/auto_accounting'
+import { getPlatformName } from '../../../shared/platform/native_runtime'
 import { useSettingsStore } from '../../settings/stores/use_settings_store'
 import { useTransactionStore } from '../../transactions/stores/use_transaction_store'
 import { resolveChannelFromPackage } from './channel_packages'
 import { parsePaymentText, toAutoAccountingDraft } from './payment_parser'
-import { syncLocalNotifications } from './local_notification_scheduler'
 
 let paymentListener: PluginListenerHandle | null = null
+let resumeListener: PluginListenerHandle | null = null
 let started = false
+let processing = false
+let requested = false
+export const accountingError = ref('')
 
 export async function startNativeIntegrations(): Promise<void> {
-  if (started) return
+  if (started || getPlatformName() !== 'android') return
   started = true
+  // 本地提醒由设置仓库单独调度，提醒权限或定时器故障不应阻塞支付接收。
+  try {
+    paymentListener = await AutoAccounting.addListener('paymentAvailable', () => {
+      void processPendingPayments()
+    })
+    resumeListener = await App.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) void processPendingPayments()
+    })
+    await processPendingPayments()
+  } catch {
+    accountingError.value = '无法启动支付事件监听，请重新打开应用'
+    await stopNativeIntegrations()
+  }
+}
 
-  const settingsStore = useSettingsStore()
-  await settingsStore.initialize()
-  await syncLocalNotifications(settingsStore.notifications)
-
-  if (!isNativePlatform()) return
-
-  paymentListener = await AutoAccounting.addListener(
-    'paymentDetected',
-    (event) => {
-      void handlePaymentEvent(event)
-    },
-  )
+/** 同一时间只有一个消费者，读取期间到达的事件会触发下一轮。 */
+export async function processPendingPayments(): Promise<void> {
+  requested = true
+  if (processing) return
+  processing = true
+  try {
+    while (requested) {
+      requested = false
+      const { events } = await AutoAccounting.getPendingEvents()
+      accountingError.value = ''
+      for (const event of events) {
+        const outcome = await handlePaymentEvent(event).catch(() => 'failed' as const)
+        // 写入失败保留原始事件，下次恢复时用相同的 externalId 重试。
+        await AutoAccounting.finishEvent({ eventId: event.eventId, outcome })
+        if (outcome === 'failed') accountingError.value = '有事件处理失败，已保留待重试'
+      }
+    }
+  } catch {
+    accountingError.value = '支付队列读取或确认失败，请重试'
+  } finally {
+    processing = false
+  }
 }
 
 export async function stopNativeIntegrations(): Promise<void> {
@@ -33,21 +62,25 @@ export async function stopNativeIntegrations(): Promise<void> {
     await paymentListener.remove()
     paymentListener = null
   }
+  if (resumeListener) {
+    await resumeListener.remove()
+    resumeListener = null
+  }
   started = false
 }
 
-export async function handlePaymentEvent(event: RawPaymentEvent): Promise<boolean> {
+export async function handlePaymentEvent(event: RawPaymentEvent): Promise<PaymentOutcome> {
   const settingsStore = useSettingsStore()
   await settingsStore.initialize()
-
-  if (!settingsStore.autoAccounting.enabled) return false
+  if (settingsStore.error) return 'failed'
+  if (!settingsStore.autoAccounting.enabled) return 'disabled'
 
   const channel = resolveChannelFromPackage(event.packageName, event.channel)
-  if (!channel) return false
-  if (!settingsStore.autoAccounting.channels[channel]) return false
+  if (!channel) return 'unsupported'
+  if (!settingsStore.autoAccounting.channels[channel]) return 'channelDisabled'
 
   const parsed = parsePaymentText(event.title, event.text, event.postedAt)
-  if (!parsed) return false
+  if (!parsed) return 'unparsed'
 
   const draft = await toAutoAccountingDraft(channel, parsed, event.eventId)
   const transactionStore = useTransactionStore()
@@ -56,33 +89,13 @@ export async function handlePaymentEvent(event: RawPaymentEvent): Promise<boolea
     [draft],
     `auto:${channel}:${Date.now()}`,
   )
-  return result.inserted > 0
-}
-
-export async function getAutoAccountingPermissionState(): Promise<{
-  notificationAccess: boolean
-  smsPermission: boolean
-  native: boolean
-}> {
-  if (!isNativePlatform()) {
-    return { notificationAccess: false, smsPermission: false, native: false }
+  if (result.inserted === 0) return result.duplicates > 0 ? 'duplicate' : 'failed'
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('aetherflow-toast', {
+        detail: `已自动记账 ¥${(parsed.amountCents / 100).toFixed(2)} · ${parsed.merchant}`,
+      }),
+    )
   }
-  const [notificationAccess, smsPermission] = await Promise.all([
-    AutoAccounting.checkNotificationAccess(),
-    AutoAccounting.checkSmsPermission(),
-  ])
-  return {
-    notificationAccess: notificationAccess.granted,
-    smsPermission: smsPermission.granted,
-    native: true,
-  }
-}
-
-export async function openNotificationAccessSettings(): Promise<void> {
-  await AutoAccounting.openNotificationAccessSettings()
-}
-
-export async function requestSmsPermission(): Promise<boolean> {
-  const result = await AutoAccounting.requestSmsPermission()
-  return result.granted
+  return 'inserted'
 }

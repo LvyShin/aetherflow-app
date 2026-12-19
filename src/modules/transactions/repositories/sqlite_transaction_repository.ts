@@ -17,6 +17,7 @@ import type {
   TransactionView,
 } from '../models/transaction'
 import { normalizeTransactionDraft } from '../services/transaction_validator'
+import { findPaymentMatch, recordPaymentReceipt } from './payment_receipts'
 import type { TransactionRepository } from './transaction_repository'
 import { mapTransactionRow, type TransactionRow } from './transaction_row_mapper'
 
@@ -165,6 +166,12 @@ export class SqliteTransactionRepository implements TransactionRepository {
         const externalId = transaction.externalId ?? null
         if (externalId && (existing.has(externalId) || seen.has(externalId))) continue
         if (externalId) seen.add(externalId)
+        const match = findPaymentMatch(this.getDatabase(), transaction)
+        if (match) {
+          recordPaymentReceipt(this.getDatabase(), match, transaction)
+          continue
+        }
+        const transactionId = crypto.randomUUID()
         const now = Date.now()
         this.getDatabase().run(
           `INSERT INTO transactions (
@@ -173,7 +180,7 @@ export class SqliteTransactionRepository implements TransactionRepository {
             external_id, import_batch_id, created_at, updated_at, version, is_deleted
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0)`,
           [
-            crypto.randomUUID(),
+            transactionId,
             transaction.accountId,
             transaction.categoryId,
             transaction.amount,
@@ -190,6 +197,7 @@ export class SqliteTransactionRepository implements TransactionRepository {
             now,
           ],
         )
+        recordPaymentReceipt(this.getDatabase(), transactionId, transaction)
         inserted += 1
       }
     })

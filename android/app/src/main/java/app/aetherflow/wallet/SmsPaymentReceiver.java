@@ -3,13 +3,13 @@ package app.aetherflow.wallet;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Bundle;
 import android.provider.Telephony;
 import android.telephony.SmsMessage;
 import android.text.TextUtils;
 
 import com.getcapacitor.JSObject;
 
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
@@ -23,66 +23,37 @@ public class SmsPaymentReceiver extends BroadcastReceiver {
             return;
         }
 
-        Bundle bundle = intent.getExtras();
-        if (bundle == null) {
-            return;
-        }
-
-        Object[] pdus = (Object[]) bundle.get("pdus");
-        if (pdus == null || pdus.length == 0) {
-            return;
-        }
-
-        String format = bundle.getString("format");
+        SmsMessage[] parts = Telephony.Sms.Intents.getMessagesFromIntent(intent);
+        if (parts == null || parts.length == 0) return;
         StringBuilder bodyBuilder = new StringBuilder();
         String sender = "";
+        long sentAt = 0;
 
-        for (Object pdu : pdus) {
-            SmsMessage message;
-            if (format != null) {
-                message = SmsMessage.createFromPdu((byte[]) pdu, format);
-            } else {
-                message = SmsMessage.createFromPdu((byte[]) pdu);
-            }
-            if (message == null) {
-                continue;
-            }
+        for (SmsMessage message : parts) {
+            if (message == null || message.getMessageBody() == null) continue;
             if (TextUtils.isEmpty(sender)) {
-                sender = message.getDisplayOriginatingAddress();
+                sender = message.getOriginatingAddress();
+                sentAt = message.getTimestampMillis();
             }
             bodyBuilder.append(message.getMessageBody());
         }
 
         String body = bodyBuilder.toString().trim();
-        if (TextUtils.isEmpty(body) || !looksLikeBankSms(body)) {
+        if (TextUtils.isEmpty(body) || TextUtils.isEmpty(sender) || !PaymentSignals.acceptsSms(sender, body)) {
+            PaymentEventStore.filtered(context, "sms", TextUtils.isEmpty(body) ? "empty" : "filtered");
             return;
         }
 
         JSObject event = new JSObject();
         event.put("channel", "sms");
         event.put("packageName", "android.telephony.sms");
-        event.put("title", TextUtils.isEmpty(sender) ? "银行短信" : sender);
+        event.put("title", sender);
         event.put("text", body);
-        event.put("postedAt", System.currentTimeMillis());
-        event.put("eventId", "sms:" + sender + ":" + System.currentTimeMillis() + ":" + UUID.randomUUID());
-        AutoAccountingPlugin.emitPaymentEvent(event);
-    }
-
-    private static boolean looksLikeBankSms(String text) {
-        String normalized = text.toLowerCase();
-        boolean hasMoney = normalized.contains("元")
-            || normalized.contains("￥")
-            || normalized.contains("¥")
-            || normalized.matches(".*\\d+\\.\\d{2}.*");
-        boolean hasAction = normalized.contains("支出")
-            || normalized.contains("收入")
-            || normalized.contains("消费")
-            || normalized.contains("支付")
-            || normalized.contains("入账")
-            || normalized.contains("到账")
-            || normalized.contains("扣款")
-            || normalized.contains("转账")
-            || normalized.contains("余额");
-        return hasMoney && hasAction;
+        long receivedAt = System.currentTimeMillis();
+        long timestamp = sentAt > 0 && sentAt <= receivedAt ? sentAt : receivedAt;
+        event.put("postedAt", timestamp);
+        String key = sender + ":" + timestamp + ":" + body;
+        event.put("eventId", "sms:" + UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)));
+        AutoAccountingPlugin.emitPaymentEvent(context.getApplicationContext(), event);
     }
 }

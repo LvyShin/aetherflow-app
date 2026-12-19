@@ -10,8 +10,12 @@ const PACKAGE_CHANNEL_MAP: Record<string, AutoAccountingChannel> = {
   'com.unionpay.tsmservice': 'unionpay',
   'com.jingdong.app.mall': 'jd',
   'com.jd.jrapp': 'jd',
+  'com.taobao.taobao': 'taobao',
+  'com.tmall.wireless': 'taobao',
   'com.sankuai.meituan': 'meituan',
   'com.sankuai.meituan.takeoutnew': 'meituan',
+  'com.ss.android.ugc.aweme': 'douyin',
+  'com.ss.android.ugc.aweme.lite': 'douyin',
 }
 
 const SOURCE_TAGS: Record<AutoAccountingChannel, string> = {
@@ -20,35 +24,46 @@ const SOURCE_TAGS: Record<AutoAccountingChannel, string> = {
   alipay: '支付宝通知记账',
   unionpay: '云闪付通知记账',
   jd: '京东通知记账',
+  taobao: '淘宝通知记账',
   meituan: '美团通知记账',
+  douyin: '抖音通知记账',
 }
 
-const ACCOUNT_IDS: Record<AutoAccountingChannel, string> = {
-  sms: 'account:bank',
-  wechat: 'account:wechat',
-  alipay: 'account:alipay',
-  unionpay: 'account:bank',
-  jd: 'account:alipay',
-  meituan: 'account:wechat',
+const CHANNEL_HINTS: Partial<Record<AutoAccountingChannel, RegExp>> = {
+  wechat: /微信|财付通/,
+  alipay: /支付宝/,
+  unionpay: /云闪付|银联/,
+  jd: /京东|京东金融/,
+  taobao: /淘宝|天猫/,
+  meituan: /美团/,
+  douyin: /抖音|抖付/,
+}
+
+export function relatedChannels(text: string): AutoAccountingChannel[] {
+  return (Object.keys(CHANNEL_HINTS) as AutoAccountingChannel[])
+    .filter((key) => CHANNEL_HINTS[key]?.test(text))
 }
 
 export function resolveChannelFromPackage(
   packageName: string,
   hinted: AutoAccountingNativeChannel,
 ): AutoAccountingChannel | null {
-  if (hinted === 'sms') return 'sms'
-  if (hinted !== 'unknown' && hinted in ACCOUNT_IDS) {
-    return hinted as AutoAccountingChannel
-  }
-  return PACKAGE_CHANNEL_MAP[packageName] ?? null
+  if (hinted === 'sms' && packageName === 'android.telephony.sms') return 'sms'
+  return Object.hasOwn(PACKAGE_CHANNEL_MAP, packageName) ? PACKAGE_CHANNEL_MAP[packageName] : null
 }
 
 export function sourceTagForChannel(channel: AutoAccountingChannel): string {
   return SOURCE_TAGS[channel]
 }
 
-export function accountIdForChannel(channel: AutoAccountingChannel): string {
-  return ACCOUNT_IDS[channel]
+export function accountIdForChannel(channel: AutoAccountingChannel, text = ''): string {
+  if (channel === 'sms' || channel === 'unionpay') {
+    return /招商银行|招行|^95555\b/.test(text) ? 'account:bank' : 'account:card'
+  }
+  if (channel === 'wechat' || channel === 'alipay') return `account:${channel}`
+  if (/微信支付|微信付款/.test(text)) return 'account:wechat'
+  if (/支付宝/.test(text)) return 'account:alipay'
+  return 'account:platform'
 }
 
 export function watchedPackageNames(): string[] {

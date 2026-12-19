@@ -23,7 +23,12 @@ const toast = useAppToast()
 onMounted(() => {
   void transactionStore.initialize()
   void settingsStore.initialize().then(() => startNativeIntegrations())
+  window.addEventListener('aetherflow-toast', onNativeToast as EventListener)
 })
+
+function onNativeToast(event: CustomEvent<string>): void {
+  if (event.detail) toast.show(event.detail)
+}
 
 async function saveTransaction(draft: Parameters<typeof editorStore.save>[0]): Promise<void> {
   try {

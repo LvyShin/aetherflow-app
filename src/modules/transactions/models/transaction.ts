@@ -45,6 +45,15 @@ export interface TransactionDraft {
   vehicleId?: string | null
   externalId?: string | null
   importBatchId?: string | null
+  /** 仅用于自动入账时关联同一交易的多个来源。 */
+  paymentReceipt?: PaymentReceipt
+}
+
+export interface PaymentReceipt {
+  channel: string
+  related: string[]
+  merchant: string
+  reference: string
 }
 
 export interface TransactionTotals {

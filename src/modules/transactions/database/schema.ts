@@ -37,4 +37,14 @@ export const TRANSACTION_IMPORT_SCHEMA_SQL = `
   CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_external_id
     ON transactions(external_id)
     WHERE external_id IS NOT NULL AND is_deleted = 0;
+
+  CREATE TABLE IF NOT EXISTS payment_receipts (
+    fingerprint TEXT PRIMARY KEY,
+    transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+    channel TEXT NOT NULL,
+    related TEXT NOT NULL,
+    merchant TEXT NOT NULL,
+    reference_hash TEXT NOT NULL,
+    UNIQUE(transaction_id, channel)
+  );
 `

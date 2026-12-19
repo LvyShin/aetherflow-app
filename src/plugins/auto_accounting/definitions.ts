@@ -1,11 +1,6 @@
-export type AutoAccountingNativeChannel =
-  | 'sms'
-  | 'wechat'
-  | 'alipay'
-  | 'unionpay'
-  | 'jd'
-  | 'meituan'
-  | 'unknown'
+import type { AutoAccountingChannel } from '../../modules/settings/models/settings'
+
+export type AutoAccountingNativeChannel = AutoAccountingChannel | 'unknown'
 
 export interface RawPaymentEvent {
   channel: AutoAccountingNativeChannel
@@ -20,13 +15,49 @@ export interface PermissionStatusResult {
   granted: boolean
 }
 
+export interface PendingPaymentEventsResult {
+  events: RawPaymentEvent[]
+}
+
+export type PaymentOutcome =
+  | 'inserted'
+  | 'duplicate'
+  | 'disabled'
+  | 'channelDisabled'
+  | 'unsupported'
+  | 'unparsed'
+  | 'failed'
+
+export type SignalReason = 'none' | 'empty' | 'filtered' | 'captured'
+
+export interface AccountingDiagnostics {
+  notificationAccess: boolean
+  connected: boolean
+  reconnecting: boolean
+  smsPermission: boolean
+  blockedChannels: AutoAccountingChannel[]
+  notificationAt: number
+  notificationChannel: AutoAccountingNativeChannel
+  notificationReason: SignalReason
+  smsAt: number
+  smsReason: SignalReason
+  capturedAt: number
+  channel: AutoAccountingNativeChannel
+  outcome: PaymentOutcome | 'none' | 'pending'
+  pendingCount: number
+}
+
 export interface AutoAccountingPlugin {
-  checkNotificationAccess(): Promise<PermissionStatusResult>
+  getDiagnostics(): Promise<AccountingDiagnostics>
+  reconnectListener(): Promise<void>
+  testListener(): Promise<void>
   openNotificationAccessSettings(): Promise<void>
-  checkSmsPermission(): Promise<PermissionStatusResult>
+  openChannelSettings(options: { channel: AutoAccountingChannel }): Promise<void>
   requestSmsPermission(): Promise<PermissionStatusResult>
+  getPendingEvents(): Promise<PendingPaymentEventsResult>
+  finishEvent(options: { eventId: string; outcome: PaymentOutcome }): Promise<void>
   addListener(
-    eventName: 'paymentDetected',
-    listenerFunc: (event: RawPaymentEvent) => void,
+    eventName: 'paymentAvailable',
+    listenerFunc: () => void,
   ): Promise<import('@capacitor/core').PluginListenerHandle>
 }
