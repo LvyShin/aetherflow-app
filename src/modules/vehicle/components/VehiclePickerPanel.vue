@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ALL_VEHICLES_ID } from '../constants/default_vehicles'
+import AppIcon from '../../../shared/components/AppIcon.vue'
 import type { VehicleEntity } from '../models/vehicle'
 
 defineProps<{
@@ -10,6 +11,7 @@ defineProps<{
 
 const emit = defineEmits<{
   select: [vehicleId: string]
+  edit: [vehicle: VehicleEntity]
   selectAll: []
   add: []
   remove: []
@@ -27,16 +29,23 @@ const emit = defineEmits<{
       <strong>全部载具</strong>
       <small>跨车汇总费用与维保</small>
     </button>
-    <button
+    <div
       v-for="vehicle in vehicles"
       :key="vehicle.id"
-      type="button"
+      class="vehicle-row"
       :class="{ active: vehicle.id === selectedVehicleId }"
-      @click="emit('select', vehicle.id)"
     >
-      <strong>{{ vehicle.name }}</strong>
-      <small>{{ vehicle.licensePlate || '未登记车牌' }}</small>
-    </button>
+      <button
+        type="button"
+        @click="vehicle.id === selectedVehicleId ? emit('edit', vehicle) : emit('select', vehicle.id)"
+      >
+        <strong>{{ vehicle.name }}</strong>
+        <small>{{ vehicle.licensePlate || '未登记车牌' }} · {{ vehicle.id === selectedVehicleId ? '当前载具，点击编辑' : '点击切换' }}</small>
+      </button>
+      <button class="edit" type="button" :aria-label="`编辑${vehicle.name}`" @click="emit('edit', vehicle)">
+        <AppIcon name="pencil" :size="17" />
+      </button>
+    </div>
     <footer>
       <button type="button" @click="emit('add')">+ 添加新载具</button>
       <button
@@ -82,7 +91,19 @@ button {
   cursor: pointer;
 }
 
-button.active {
+.vehicle-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+
+.edit {
+  place-items: center;
+  color: var(--primary);
+}
+
+.active {
   background: var(--primary-soft);
 }
 

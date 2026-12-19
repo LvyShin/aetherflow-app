@@ -12,6 +12,7 @@ import type {
   FuelLogEntity,
   MaintenanceLogEntity,
   VehicleDraft,
+  VehicleEntity,
 } from '../models/vehicle'
 import { useVehicleStore } from '../stores/use_vehicle_store'
 
@@ -89,12 +90,16 @@ async function handleSelectAllVehicles(): Promise<void> {
 }
 
 function openCreateVehicle(): void {
+  pickerOpen.value = false
   editingVehicle.value = false
   editorOpen.value = true
 }
 
-function openEditVehicle(): void {
-  if (!selectedVehicle.value) return
+async function openEditVehicle(vehicle: VehicleEntity): Promise<void> {
+  pickerOpen.value = false
+  // 编辑和删除共用当前载具，必须先切换到用户点选的那一台。
+  if (vehicle.id !== selectedVehicleId.value) await store.selectVehicle(vehicle.id)
+  if (selectedVehicle.value?.id !== vehicle.id) return
   editingVehicle.value = true
   editorOpen.value = true
 }
@@ -227,7 +232,6 @@ async function handleDeleteMaint(): Promise<void> {
       :vehicle="selectedVehicle"
       :vehicle-count="vehicles.length"
       @add="openCreateVehicle"
-      @edit="openEditVehicle"
       @toggle-picker="pickerOpen = !pickerOpen"
       @update:sub-view="store.setSubView"
     />
@@ -237,6 +241,7 @@ async function handleDeleteMaint(): Promise<void> {
       :selected-vehicle-id="selectedVehicleId"
       :vehicles="vehicles"
       @add="openCreateVehicle"
+      @edit="openEditVehicle"
       @remove="handleDeleteVehicle"
       @select="handleSelectVehicle"
       @select-all="handleSelectAllVehicles"
