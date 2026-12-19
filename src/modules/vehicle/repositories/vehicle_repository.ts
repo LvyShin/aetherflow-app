@@ -6,6 +6,7 @@ import type {
   VehicleDraft,
   VehicleEntity,
 } from '../models/vehicle'
+import type { VehicleImportPreview, VehicleImportResult } from '../services/vehicle_import'
 
 export interface VehicleRepository {
   initialize(): Promise<void>
@@ -13,6 +14,7 @@ export interface VehicleRepository {
   createVehicle(draft: VehicleDraft): Promise<string>
   updateVehicle(id: string, draft: VehicleDraft): Promise<void>
   deleteVehicle(id: string): Promise<void>
+  importVehicleLogs(preview: VehicleImportPreview): Promise<VehicleImportResult>
   listFuelLogs(vehicleId: string): Promise<FuelLogEntity[]>
   listAllFuelLogs(): Promise<FuelLogEntity[]>
   createFuelLog(draft: FuelLogDraft): Promise<void>

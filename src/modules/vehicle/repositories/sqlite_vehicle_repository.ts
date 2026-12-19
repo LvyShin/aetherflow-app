@@ -11,6 +11,12 @@ import type {
   VehicleDraft,
   VehicleEntity,
 } from '../models/vehicle'
+import {
+  vehicleLogKey,
+  type VehicleImportDraft,
+  type VehicleImportPreview,
+  type VehicleImportResult,
+} from '../services/vehicle_import'
 import type { VehicleRepository } from './vehicle_repository'
 
 export class SqliteVehicleRepository implements VehicleRepository {
@@ -132,6 +138,70 @@ export class SqliteVehicleRepository implements VehicleRepository {
     await this.persist()
   }
 
+  async importVehicleLogs(preview: VehicleImportPreview): Promise<VehicleImportResult> {
+    const { vehicleId, kind, rows, errors, duplicates } = preview
+    if (errors.length) throw new Error('请先修正文件中的错误')
+    const database = this.getDatabase()
+    const ids: string[] = []
+    const now = Date.now()
+    let latestYear: number | null = null
+    const [vehicle] = database.query<{
+      current_mileage: number
+      updated_at: number
+      version: number
+      fuel_unit: string
+    }>(
+      `SELECT current_mileage, updated_at, version, fuel_unit FROM vehicles WHERE id = ? AND is_deleted = 0`,
+      [vehicleId],
+    )
+    if (!vehicle || (kind === 'fuel' && vehicle.fuel_unit !== preview.fuelUnit)) {
+      throw new Error('载具已删除或补能单位已变更，请重新选择')
+    }
+
+    database.transaction(() => {
+      // 预览后可能有新的手工记录；在同一事务里再次查重，只追加已确认的新行。
+      const existing = kind === 'fuel'
+        ? this.queryFuelLogs('SELECT * FROM fuel_logs WHERE vehicle_id = ? AND is_deleted = 0', [vehicleId])
+        : this.queryMaintenanceLogs('SELECT * FROM maintenance_logs WHERE vehicle_id = ? AND is_deleted = 0', [vehicleId])
+      const seen = new Set(existing.map(vehicleLogKey))
+      let maxMileage = vehicle.current_mileage
+      for (const { line, draft } of rows) {
+        if (draft.vehicleId !== vehicleId || ('fuelDate' in draft) !== (kind === 'fuel')) {
+          throw new Error(`第 ${line} 行载具或记录类型不匹配`)
+        }
+        const key = vehicleLogKey(draft)
+        if (seen.has(key)) continue
+        seen.add(key)
+        ids.push(this.insertLog(draft, now))
+        const year = 'fuelDate' in draft
+          ? new Date(draft.fuelDate).getFullYear()
+          : Number(draft.serviceDate.slice(0, 4))
+        latestYear = Math.max(year, latestYear ?? 0)
+        maxMileage = Math.max(maxMileage, 'fuelDate' in draft ? draft.odometer : draft.mileage)
+      }
+      if (ids.length) this.bumpVehicleMileage(vehicleId, maxMileage, now)
+    })
+
+    if (ids.length) {
+      try {
+        await this.persist()
+      } catch (reason) {
+        // 快照在 SQL 提交之后保存。失败只撤销本批未被修改的数据，不覆盖其他模块的写入。
+        const table = kind === 'fuel' ? 'fuel_logs' : 'maintenance_logs'
+        database.transaction(() => {
+          for (const id of ids) database.run(`DELETE FROM ${table} WHERE id = ? AND version = 1`, [id])
+          database.run(
+            `UPDATE vehicles SET current_mileage = ?, updated_at = ?, version = ?
+             WHERE id = ? AND version = ?`,
+            [vehicle.current_mileage, vehicle.updated_at, vehicle.version, vehicleId, vehicle.version + 1],
+          )
+        })
+        throw reason
+      }
+    }
+    return { imported: ids.length, skipped: duplicates.length + rows.length - ids.length, latestYear }
+  }
+
   async listFuelLogs(vehicleId: string): Promise<FuelLogEntity[]> {
     return this.queryFuelLogs(
       `SELECT *
@@ -154,37 +224,8 @@ export class SqliteVehicleRepository implements VehicleRepository {
   async createFuelLog(draft: FuelLogDraft): Promise<void> {
     const now = Date.now()
     this.getDatabase().transaction(() => {
-      this.getDatabase().run(
-        `INSERT INTO fuel_logs (
-          id, vehicle_id, transaction_id, fuel_date, odometer, volume,
-          unit_price, total_amount, fuel_grade, is_full,
-          created_at, updated_at, version, is_deleted
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0)`,
-        [
-          crypto.randomUUID(),
-          draft.vehicleId,
-          draft.transactionId ?? null,
-          draft.fuelDate,
-          draft.odometer,
-          draft.volume,
-          Math.round(draft.unitPrice),
-          Math.round(draft.totalAmount),
-          draft.fuelGrade.trim(),
-          draft.isFull ? 1 : 0,
-          now,
-          now,
-        ],
-      )
-      this.getDatabase().run(
-        `UPDATE vehicles
-         SET current_mileage = CASE
-           WHEN current_mileage < ? THEN ?
-           ELSE current_mileage
-         END,
-         updated_at = ?, version = version + 1
-         WHERE id = ? AND is_deleted = 0`,
-        [draft.odometer, draft.odometer, now, draft.vehicleId],
-      )
+      this.insertLog(draft, now)
+      this.bumpVehicleMileage(draft.vehicleId, draft.odometer, now)
     })
     await this.persist()
   }
@@ -195,7 +236,7 @@ export class SqliteVehicleRepository implements VehicleRepository {
       this.getDatabase().run(
         `UPDATE fuel_logs
          SET fuel_date = ?, odometer = ?, volume = ?, unit_price = ?,
-             total_amount = ?, fuel_grade = ?, is_full = ?,
+             total_amount = ?, fuel_grade = ?, is_full = ?, remark = ?,
              updated_at = ?, version = version + 1
          WHERE id = ? AND is_deleted = 0`,
         [
@@ -206,6 +247,7 @@ export class SqliteVehicleRepository implements VehicleRepository {
           Math.round(draft.totalAmount),
           draft.fuelGrade.trim(),
           draft.isFull ? 1 : 0,
+          draft.remark?.trim() ?? '',
           now,
           id,
         ],
@@ -256,13 +298,35 @@ export class SqliteVehicleRepository implements VehicleRepository {
   async createMaintenanceLog(draft: MaintenanceLogDraft): Promise<void> {
     const now = Date.now()
     this.getDatabase().transaction(() => {
+      this.insertLog(draft, now)
+      this.bumpVehicleMileage(draft.vehicleId, draft.mileage, now)
+    })
+    await this.persist()
+  }
+
+  private insertLog(draft: VehicleImportDraft, now: number): string {
+    const id = crypto.randomUUID()
+    if ('fuelDate' in draft) {
+      this.getDatabase().run(
+        `INSERT INTO fuel_logs (
+          id, vehicle_id, transaction_id, fuel_date, odometer, volume,
+          unit_price, total_amount, fuel_grade, is_full, remark,
+          created_at, updated_at, version, is_deleted
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0)`,
+        [
+          id, draft.vehicleId, draft.transactionId ?? null, draft.fuelDate, draft.odometer,
+          draft.volume, Math.round(draft.unitPrice), Math.round(draft.totalAmount),
+          draft.fuelGrade.trim(), draft.isFull ? 1 : 0, draft.remark?.trim() ?? '', now, now,
+        ],
+      )
+    } else {
       this.getDatabase().run(
         `INSERT INTO maintenance_logs (
           id, vehicle_id, service_date, mileage, service_shop, items_summary,
-          cost, next_service_mileage, created_at, updated_at, version, is_deleted
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0)`,
+          cost, next_service_mileage, remark, transaction_id, created_at, updated_at, version, is_deleted
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0)`,
         [
-          crypto.randomUUID(),
+          id,
           draft.vehicleId,
           draft.serviceDate,
           draft.mileage,
@@ -270,13 +334,14 @@ export class SqliteVehicleRepository implements VehicleRepository {
           draft.itemsSummary.trim(),
           Math.round(draft.cost),
           draft.nextServiceMileage ?? null,
+          draft.remark?.trim() ?? '',
+          draft.transactionId ?? null,
           now,
           now,
         ],
       )
-      this.bumpVehicleMileage(draft.vehicleId, draft.mileage, now)
-    })
-    await this.persist()
+    }
+    return id
   }
 
   async updateMaintenanceLog(id: string, draft: MaintenanceLogDraft): Promise<void> {
@@ -285,7 +350,7 @@ export class SqliteVehicleRepository implements VehicleRepository {
       this.getDatabase().run(
         `UPDATE maintenance_logs
          SET service_date = ?, mileage = ?, service_shop = ?, items_summary = ?,
-             cost = ?, next_service_mileage = ?, updated_at = ?, version = version + 1
+             cost = ?, next_service_mileage = ?, remark = ?, updated_at = ?, version = version + 1
          WHERE id = ? AND is_deleted = 0`,
         [
           draft.serviceDate,
@@ -294,6 +359,7 @@ export class SqliteVehicleRepository implements VehicleRepository {
           draft.itemsSummary.trim(),
           Math.round(draft.cost),
           draft.nextServiceMileage ?? null,
+          draft.remark?.trim() ?? '',
           now,
           id,
         ],
@@ -336,7 +402,16 @@ export class SqliteVehicleRepository implements VehicleRepository {
       );
     `)
     database.execute(VEHICLE_SCHEMA_SQL)
-    return new VehicleSeedService(database).seed()
+    let migrated = false
+    for (const table of ['fuel_logs', 'maintenance_logs']) {
+      const columns = database.query<{ name: string }>(`PRAGMA table_info(${table})`)
+      for (const column of ['remark', 'transaction_id']) {
+        if (columns.some((row) => row.name === column)) continue
+        database.execute(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`)
+        migrated = true
+      }
+    }
+    return new VehicleSeedService(database).seed() || migrated
   }
 
   private queryFuelLogs(sql: string, params: SqlValue[] = []): FuelLogEntity[] {
@@ -350,6 +425,7 @@ export class SqliteVehicleRepository implements VehicleRepository {
       unit_price: number
       total_amount: number
       fuel_grade: string | null
+      remark: string | null
       is_full: number
       created_at: number
       updated_at: number
@@ -365,6 +441,7 @@ export class SqliteVehicleRepository implements VehicleRepository {
       unitPrice: row.unit_price,
       totalAmount: row.total_amount,
       fuelGrade: row.fuel_grade ?? '',
+      remark: row.remark ?? '',
       isFull: Boolean(row.is_full),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -380,6 +457,8 @@ export class SqliteVehicleRepository implements VehicleRepository {
       mileage: number
       service_shop: string
       items_summary: string
+      remark: string | null
+      transaction_id: string | null
       cost: number
       next_service_mileage: number | null
       created_at: number
@@ -393,6 +472,8 @@ export class SqliteVehicleRepository implements VehicleRepository {
       mileage: row.mileage,
       serviceShop: row.service_shop,
       itemsSummary: row.items_summary,
+      remark: row.remark ?? '',
+      transactionId: row.transaction_id,
       cost: row.cost,
       nextServiceMileage: row.next_service_mileage,
       createdAt: row.created_at,

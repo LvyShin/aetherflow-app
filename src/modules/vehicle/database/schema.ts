@@ -24,6 +24,7 @@ export const VEHICLE_SCHEMA_SQL = `
     unit_price INTEGER NOT NULL,
     total_amount INTEGER NOT NULL,
     fuel_grade TEXT,
+    remark TEXT,
     is_full INTEGER DEFAULT 1,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
@@ -35,6 +36,8 @@ export const VEHICLE_SCHEMA_SQL = `
   CREATE TABLE IF NOT EXISTS maintenance_logs (
     id TEXT PRIMARY KEY,
     vehicle_id TEXT NOT NULL,
+    transaction_id TEXT,
+    remark TEXT,
     service_date TEXT NOT NULL,
     mileage REAL NOT NULL,
     service_shop TEXT NOT NULL,

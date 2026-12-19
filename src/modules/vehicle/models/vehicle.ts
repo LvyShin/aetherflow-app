@@ -30,6 +30,7 @@ export interface VehicleDraft {
 export interface FuelLogEntity {
   id: string
   vehicleId: string
+  remark?: string
   transactionId: string | null
   fuelDate: number
   odometer: number
@@ -48,6 +49,7 @@ export interface FuelLogEntity {
 
 export interface FuelLogDraft {
   vehicleId: string
+  remark?: string
   fuelDate: number
   odometer: number
   volume: number
@@ -61,6 +63,8 @@ export interface FuelLogDraft {
 export interface MaintenanceLogEntity {
   id: string
   vehicleId: string
+  remark?: string
+  transactionId?: string | null
   serviceDate: string
   mileage: number
   serviceShop: string
@@ -75,6 +79,8 @@ export interface MaintenanceLogEntity {
 
 export interface MaintenanceLogDraft {
   vehicleId: string
+  remark?: string
+  transactionId?: string | null
   serviceDate: string
   mileage: number
   serviceShop: string
