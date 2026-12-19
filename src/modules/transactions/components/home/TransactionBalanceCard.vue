@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppIcon from '../../../../shared/components/AppIcon.vue'
+import { balanceBackground } from '../../../../shared/platform/balance_background'
 
 defineProps<{
   todayExpense: string
@@ -14,7 +15,8 @@ const emit = defineEmits<{ togglePrivacy: [] }>()
 </script>
 
 <template>
-  <section class="asset-card" aria-label="本月资产概览">
+  <section class="asset-card" :class="{ 'with-image': balanceBackground }" aria-label="本月资产概览">
+    <img v-if="balanceBackground" :src="balanceBackground" class="card-image" alt="" />
     <div class="asset-card-head">
       <div>
         <span class="asset-eyebrow">今日支出 (元)</span>
@@ -141,7 +143,7 @@ const emit = defineEmits<{ togglePrivacy: [] }>()
   color: #c8504f;
 }
 
-:root[data-theme='dark'] .asset-card {
+:root[data-theme='dark'] .asset-card:not(.with-image) {
   border-color: #493a21;
   background:
     radial-gradient(circle at 96% 5%, rgba(255, 255, 255, 0.08), transparent 32%),
@@ -149,17 +151,48 @@ const emit = defineEmits<{ togglePrivacy: [] }>()
   color: #fff0d3;
 }
 
-:root[data-theme='dark'] .asset-eyebrow,
-:root[data-theme='dark'] .asset-summary-grid span,
-:root[data-theme='dark'] .asset-balance span {
+:root[data-theme='dark'] .asset-card:not(.with-image) :is(.asset-eyebrow, .asset-summary-grid span, .asset-balance span) {
   color: #c6a66b;
 }
 
-:root[data-theme='dark'] .asset-balance strong { color: #72dbb4; }
-:root[data-theme='dark'] .asset-balance strong.negative { color: var(--danger); }
+:root[data-theme='dark'] .asset-card:not(.with-image) .asset-balance strong { color: #72dbb4; }
+:root[data-theme='dark'] .asset-card:not(.with-image) .asset-balance strong.negative { color: var(--danger); }
 
-:root[data-theme='dark'] .privacy-button {
+:root[data-theme='dark'] .asset-card:not(.with-image) .privacy-button {
   background: rgba(255, 255, 255, 0.08);
   color: #e7c993;
 }
+
+.asset-card.with-image {
+  isolation: isolate;
+  border-color: transparent;
+  color: white;
+  background: #101828;
+}
+
+.card-image {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+.with-image::after { display: none; }
+.with-image .asset-eyebrow,
+.with-image .asset-summary-grid span,
+.with-image .asset-balance span,
+.with-image .privacy-button { color: white; }
+.with-image .privacy-button { background: rgb(0 0 0 / 24%); }
+.with-image .asset-balance { border-color: rgb(255 255 255 / 32%); }
+.with-image .asset-balance strong {
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 44%);
+  color: #98ffdc;
+}
+.with-image .asset-balance strong.negative { color: #ffbaba; }
 </style>

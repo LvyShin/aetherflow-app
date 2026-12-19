@@ -2,6 +2,7 @@
 import { onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useTransactionStore } from '../../transactions/stores/use_transaction_store'
+import BalanceBackgroundPicker from '../components/BalanceBackgroundPicker.vue'
 import SettingsToggleRow from '../components/SettingsToggleRow.vue'
 import { useSettingsStore } from '../stores/use_settings_store'
 
@@ -21,6 +22,7 @@ async function onPrivacyDefault(value: boolean): Promise<void> {
 
 <template>
   <div class="page">
+    <BalanceBackgroundPicker />
     <section class="list-card">
       <SettingsToggleRow
         :model-value="features.cardServiceRecommend"
