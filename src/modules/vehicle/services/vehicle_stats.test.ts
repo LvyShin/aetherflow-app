@@ -51,6 +51,36 @@ function fuelLog(overrides: Partial<FuelLogEntity>): FuelLogEntity {
 }
 
 describe('buildVehicleCostSummary', () => {
+  it('按车辆和年份计入收费维保，联动记录只算一次，充电不归入燃油费', () => {
+    const vehicleId = 'vehicle:enclave'
+    const maintenance = {
+      id: 'service', vehicleId, serviceDate: '2026-01-01', serviceShop: '测试门店',
+      itemsSummary: '换胎', cost: 8800, mileage: 100, nextServiceMileage: null, createdAt: 10, updatedAt: 10, version: 1,
+    }
+    const summary = buildVehicleCostSummary({
+      transactions: [
+        transaction({ id: 'energy' }),
+        transaction({ id: 'service-payment', amount: 8800 }),
+        transaction({ id: 'old', amount: 8800, remark: '换胎', sourceTag: 'AI保养' }),
+      ],
+      fuelLogs: [fuelLog({ transactionId: 'energy' })],
+      maintenanceLogs: [
+        { ...maintenance, transactionId: 'service-payment' },
+        { ...maintenance, id: 'legacy' },
+        { ...maintenance, id: 'another', vehicleId: '另一辆车' },
+        { ...maintenance, id: 'free', cost: 0 },
+        { ...maintenance, id: 'past', serviceDate: '2025-12-31' },
+      ],
+      vehicleId, fuelUnits: { [vehicleId]: 'kWh' }, mode: 'YEAR', year: 2026,
+    })
+    expect(summary.totalCost).toBe(49600)
+    expect(summary.expenseCount).toBe(3)
+    expect(summary.ranks).toEqual([
+      { label: '充电费', amount: 32000, count: 1 }, { label: '维保费', amount: 17600, count: 2 },
+    ])
+    expect(summary.vehicleRanks[0].amount).toBe(49600)
+  })
+
   it('aggregates vehicle expenses and fuel logs for a year', () => {
     const summary = buildVehicleCostSummary({
       transactions: [

@@ -244,10 +244,11 @@ export const useAiStore = defineStore('ai', () => {
       if (!vehicle) throw new Error(`未找到载具「${action.vehicleName}」，请先在车主页添加`)
       await vehicleStore.selectVehicle(vehicle.id)
       const payload = buildMaintenancePayloadFromAction(action, vehicle)
-      if (payload.expenseDraft) {
-        await transactionStore.createTransaction(payload.expenseDraft)
-      }
+      const transactionId = payload.expenseDraft
+        ? await transactionStore.createTransaction(payload.expenseDraft)
+        : null
       await vehicleStore.createMaintenanceLog({
+        transactionId,
         serviceDate: payload.serviceDate,
         mileage: payload.mileage,
         serviceShop: payload.serviceShop,

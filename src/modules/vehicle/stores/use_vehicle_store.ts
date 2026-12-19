@@ -55,6 +55,8 @@ export const useVehicleStore = defineStore('vehicle', () => {
     return buildVehicleCostSummary({
       transactions: transactionStore.transactions,
       fuelLogs: fuelLogs.value,
+      maintenanceLogs: maintenanceLogs.value,
+      fuelUnits: Object.fromEntries(vehicles.value.map((vehicle) => [vehicle.id, vehicle.fuelUnit])),
       vehicleId: isGlobalScope.value ? null : selectedVehicleId.value,
       vehicleNames: vehicleNames.value,
       mode: periodMode.value,

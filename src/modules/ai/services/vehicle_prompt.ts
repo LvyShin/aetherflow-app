@@ -50,6 +50,7 @@ export function summarizeVehiclesForAi(input: {
   const global = buildVehicleCostSummary({
     transactions: input.transactions,
     fuelLogs: input.fuelLogs,
+    maintenanceLogs: input.maintenanceLogs,
     vehicleId: null,
     vehicleNames,
     mode: 'YEAR',
@@ -64,6 +65,7 @@ export function summarizeVehiclesForAi(input: {
     const yearSummary = buildVehicleCostSummary({
       transactions: input.transactions,
       fuelLogs,
+      maintenanceLogs: maintLogs,
       vehicleId: vehicle.id,
       vehicleNames,
       mode: 'YEAR',

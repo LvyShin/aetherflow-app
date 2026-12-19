@@ -1,14 +1,20 @@
 import type { TransactionView } from '../../transactions/models/transaction'
 import type {
   FuelLogEntity,
+  FuelUnit,
+  MaintenanceLogEntity,
   VehicleCostSummary,
   VehiclePeriodMode,
 } from '../models/vehicle'
 import { calculateAverageConsumption } from './automotive_engine'
 
+type Expense = Pick<TransactionView, 'vehicleId' | 'transactedAt' | 'amount' | 'primaryCategoryName' | 'categoryName'>
+
 export function buildVehicleCostSummary(input: {
   transactions: TransactionView[]
   fuelLogs: FuelLogEntity[]
+  maintenanceLogs?: MaintenanceLogEntity[]
+  fuelUnits?: Record<string, FuelUnit>
   /** 传入具体载具 ID；为空则聚合全部车主支出 */
   vehicleId?: string | null
   vehicleNames?: Record<string, string>
@@ -17,16 +23,33 @@ export function buildVehicleCostSummary(input: {
   month?: number
 }): VehicleCostSummary {
   const scopedVehicleId = input.vehicleId ?? null
-  const vehicleTransactions = input.transactions.filter(
-    (transaction) =>
-      transaction.isVehicleExpense &&
-      transaction.flowType === 'EXPENSE' &&
-      (scopedVehicleId === null || transaction.vehicleId === scopedVehicleId),
-  )
   const vehicleFuelLogs =
     scopedVehicleId === null
       ? input.fuelLogs
       : input.fuelLogs.filter((log) => log.vehicleId === scopedVehicleId)
+  const maintenance = (input.maintenanceLogs ?? []).filter((log) =>
+    log.cost > 0 && (scopedVehicleId === null || log.vehicleId === scopedVehicleId),
+  )
+  // 车主统计以记录为准，已联动到收支账本的同一笔费用不再叠加。
+  const linked = new Set([...vehicleFuelLogs, ...maintenance].map((log) => log.transactionId).filter(Boolean))
+  const expenses = input.transactions.filter((row) =>
+    row.isVehicleExpense && row.flowType === 'EXPENSE' && !linked.has(row.id) &&
+    (scopedVehicleId === null || row.vehicleId === scopedVehicleId),
+  )
+  // 旧版 AI 维保没有保存流水 ID，仅排除同次写入且项目、金额、车辆一致的配对流水。
+  const legacy = expenses.filter((row) => row.sourceTag === 'AI保养')
+  const services = maintenance.map((log) => {
+    if (!log.transactionId && legacy.length) {
+      const match = legacy.find((row) => !linked.has(row.id) && row.vehicleId === log.vehicleId &&
+        row.amount === log.cost && row.remark === log.itemsSummary && Math.abs(row.createdAt - log.createdAt) < 5000)
+      if (match) linked.add(match.id)
+    }
+    return {
+      vehicleId: log.vehicleId, transactedAt: new Date(`${log.serviceDate}T12:00:00`).getTime(),
+      amount: log.cost, primaryCategoryName: '维保费', categoryName: '维保费',
+    }
+  })
+  const vehicleTransactions: Expense[] = [...expenses.filter((row) => !linked.has(row.id)), ...services]
 
   const rangedTransactions = filterTransactions(
     vehicleTransactions,
@@ -42,7 +65,7 @@ export function buildVehicleCostSummary(input: {
   const totalCost = transactionCost + fuelCostFromLogs
   const expenseCount = rangedTransactions.length + rangedFuelLogs.length
 
-  const ranks = buildRanks(rangedTransactions, rangedFuelLogs)
+  const ranks = buildRanks(rangedTransactions, rangedFuelLogs, input.fuelUnits)
   const vehicleRanks = buildVehicleRanks(
     rangedTransactions,
     rangedFuelLogs,
@@ -63,7 +86,7 @@ export function buildVehicleCostSummary(input: {
       scopedVehicleId === null
         ? null
         : calculateAverageConsumption(
-            vehicleFuelLogs.map((log) => ({
+            rangedFuelLogs.map((log) => ({
               odometer: log.odometer,
               volume: log.volume,
               isFull: log.isFull,
@@ -76,11 +99,11 @@ export function buildVehicleCostSummary(input: {
 }
 
 function filterTransactions(
-  rows: TransactionView[],
+  rows: Expense[],
   mode: VehiclePeriodMode,
   year: number,
   month?: number,
-): TransactionView[] {
+): Expense[] {
   if (mode === 'ALL') return rows
   return rows.filter((row) => {
     const date = new Date(row.transactedAt)
@@ -106,8 +129,9 @@ function filterFuelLogs(
 }
 
 function buildRanks(
-  transactions: TransactionView[],
+  transactions: Expense[],
   fuelLogs: FuelLogEntity[],
+  units?: Record<string, FuelUnit>,
 ): VehicleCostSummary['ranks'] {
   const buckets = new Map<string, { label: string; amount: number; count: number }>()
 
@@ -119,19 +143,19 @@ function buildRanks(
     buckets.set(label, current)
   }
 
-  if (fuelLogs.length > 0) {
-    const fuelAmount = fuelLogs.reduce((total, log) => total + log.totalAmount, 0)
-    const current = buckets.get('燃油费') ?? { label: '燃油费', amount: 0, count: 0 }
-    current.amount += fuelAmount
-    current.count += fuelLogs.length
-    buckets.set('燃油费', current)
+  for (const log of fuelLogs) {
+    const label = units?.[log.vehicleId] === 'kWh' ? '充电费' : '燃油费'
+    const current = buckets.get(label) ?? { label, amount: 0, count: 0 }
+    current.amount += log.totalAmount
+    current.count++
+    buckets.set(label, current)
   }
 
   return [...buckets.values()].sort((left, right) => right.amount - left.amount)
 }
 
 function buildVehicleRanks(
-  transactions: TransactionView[],
+  transactions: Expense[],
   fuelLogs: FuelLogEntity[],
   vehicleNames: Record<string, string>,
 ): VehicleCostSummary['vehicleRanks'] {
@@ -166,7 +190,7 @@ function buildVehicleRanks(
 }
 
 function buildYearCompare(
-  transactions: TransactionView[],
+  transactions: Expense[],
   fuelLogs: FuelLogEntity[],
 ): VehicleCostSummary['yearCompare'] {
   const endYear = new Date().getFullYear()
