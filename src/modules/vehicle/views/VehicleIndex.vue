@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
+import BaseSheet from '../../../shared/components/BaseSheet.vue'
 import VehicleCostPanel from '../components/VehicleCostPanel.vue'
 import VehicleEditorSheet from '../components/VehicleEditorSheet.vue'
 import VehicleFuelSheet from '../components/VehicleFuelSheet.vue'
 import VehicleHeaderCard from '../components/VehicleHeaderCard.vue'
+import VehicleImportSheet from '../components/VehicleImportSheet.vue'
 import VehicleMaintenancePanel from '../components/VehicleMaintenancePanel.vue'
 import VehicleMaintenanceSheet from '../components/VehicleMaintenanceSheet.vue'
 import VehiclePickerPanel from '../components/VehiclePickerPanel.vue'
@@ -26,6 +28,7 @@ const {
   subView,
   periodMode,
   selectedYear,
+  selectedMonth,
   loading,
   error,
   costSummary,
@@ -41,10 +44,32 @@ const fuelOpen = ref(false)
 const editingFuelLog = ref<FuelLogEntity | null>(null)
 const maintOpen = ref(false)
 const editingMaintLog = ref<MaintenanceLogEntity | null>(null)
+const importOpen = ref(false)
+const actionLabels = { fuel: '新增补能', maintenance: '新增维保', import: '批量导入' }
+type VehicleAction = keyof typeof actionLabels
+const pendingAction = ref<VehicleAction | null>(null)
+const selecting = ref(false)
+const energyLabel = computed(() => {
+  if (!selectedVehicle.value) return '加油 / 充电'
+  return selectedVehicle.value.fuelUnit === 'kWh' ? '充电' : '加油'
+})
 
 const years = computed(() => {
   const current = new Date().getFullYear()
-  return [current, current - 1, current - 2, current - 3, current - 4]
+  const options = new Set(Array.from({ length: 5 }, (_, index) => current - index))
+  options.add(selectedYear.value)
+  for (const log of fuelLogs.value) options.add(new Date(log.fuelDate).getFullYear())
+  for (const log of maintenanceLogs.value) options.add(Number(log.serviceDate.slice(0, 4)))
+  return [...options].filter(Number.isFinite).sort((a, b) => b - a)
+})
+
+const periodFuelLogs = computed(() => {
+  if (periodMode.value === 'ALL') return fuelLogs.value
+  return fuelLogs.value.filter((log) => {
+    const date = new Date(log.fuelDate)
+    return date.getFullYear() === selectedYear.value &&
+      (periodMode.value === 'YEAR' || date.getMonth() === selectedMonth.value)
+  })
 })
 
 const fuelUnitLabel = computed(() => {
@@ -80,8 +105,17 @@ onMounted(() => {
 })
 
 async function handleSelectVehicle(vehicleId: string): Promise<void> {
-  await store.selectVehicle(vehicleId)
-  pickerOpen.value = false
+  if (selecting.value) return
+  selecting.value = true
+  try {
+    await store.selectVehicle(vehicleId)
+    pickerOpen.value = false
+    if (selectedVehicle.value?.id === vehicleId) continueAction()
+  } catch (reason) {
+    window.alert(reason instanceof Error ? reason.message : '切换载具失败')
+  } finally {
+    selecting.value = false
+  }
 }
 
 async function handleSelectAllVehicles(): Promise<void> {
@@ -93,6 +127,34 @@ function openCreateVehicle(): void {
   pickerOpen.value = false
   editingVehicle.value = false
   editorOpen.value = true
+}
+
+function closeEditor(): void {
+  editorOpen.value = false
+  editingVehicle.value = false
+  pendingAction.value = null
+}
+
+function startAction(action: VehicleAction): void {
+  pickerOpen.value = false
+  pendingAction.value = action
+  if (!hasVehicles.value) openCreateVehicle()
+  else if (selectedVehicle.value) continueAction()
+}
+
+function continueAction(): void {
+  const action = pendingAction.value
+  if (!action || !selectedVehicle.value) return
+  pendingAction.value = null
+  if (action === 'fuel') {
+    editingFuelLog.value = null
+    fuelOpen.value = true
+  } else if (action === 'maintenance') {
+    editingMaintLog.value = null
+    maintOpen.value = true
+  } else {
+    importOpen.value = true
+  }
 }
 
 async function openEditVehicle(vehicle: VehicleEntity): Promise<void> {
@@ -110,9 +172,9 @@ async function handleSaveVehicle(draft: VehicleDraft): Promise<void> {
       await store.updateVehicle(selectedVehicle.value.id, draft)
     } else {
       await store.createVehicle(draft)
+      continueAction()
     }
-    editorOpen.value = false
-    editingVehicle.value = false
+    closeEditor()
   } catch (reason) {
     window.alert(reason instanceof Error ? reason.message : '保存载具失败')
   }
@@ -128,15 +190,6 @@ async function handleDeleteVehicle(): Promise<void> {
   } catch (reason) {
     window.alert(reason instanceof Error ? reason.message : '删除失败')
   }
-}
-
-function openCreateFuel(): void {
-  if (isGlobalScope.value) {
-    window.alert('请先在载具列表中选择具体车辆，再记补能')
-    return
-  }
-  editingFuelLog.value = null
-  fuelOpen.value = true
 }
 
 function openEditFuel(log: FuelLogEntity): void {
@@ -157,6 +210,14 @@ async function handleSaveFuel(
     } else {
       await store.createFuelLog(payload)
     }
+    store.setSubView('COST')
+    if (periodMode.value !== 'ALL') {
+      const date = new Date(payload.fuelDate)
+      store.setYear(date.getFullYear())
+      if (periodMode.value === 'MONTH' && date.getMonth() !== selectedMonth.value) {
+        store.setPeriodMode('YEAR')
+      }
+    }
     fuelOpen.value = false
     editingFuelLog.value = null
   } catch (reason) {
@@ -174,15 +235,6 @@ async function handleDeleteFuel(): Promise<void> {
   } catch (reason) {
     window.alert(reason instanceof Error ? reason.message : '删除补能失败')
   }
-}
-
-function openCreateMaint(): void {
-  if (isGlobalScope.value) {
-    window.alert('请先在载具列表中选择具体车辆，再记维保')
-    return
-  }
-  editingMaintLog.value = null
-  maintOpen.value = true
 }
 
 function openEditMaint(log: MaintenanceLogEntity): void {
@@ -203,6 +255,7 @@ async function handleSaveMaint(
     } else {
       await store.createMaintenanceLog(payload)
     }
+    store.setSubView('MAINT')
     maintOpen.value = false
     editingMaintLog.value = null
   } catch (reason) {
@@ -234,7 +287,42 @@ async function handleDeleteMaint(): Promise<void> {
       @add="openCreateVehicle"
       @toggle-picker="pickerOpen = !pickerOpen"
       @update:sub-view="store.setSubView"
-    />
+    >
+      <template #actions>
+        <div class="quick-actions" role="group" aria-label="车主记账">
+          <button type="button" :disabled="loading || selecting" @click="startAction('fuel')">
+            {{ actionLabels.fuel }}<small>{{ energyLabel }}</small>
+          </button>
+          <button type="button" :disabled="loading || selecting" @click="startAction('maintenance')">
+            {{ actionLabels.maintenance }}<small>保养 / 维修</small>
+          </button>
+          <button type="button" :disabled="loading || selecting" @click="startAction('import')">
+            {{ actionLabels.import }}<small>历史记录</small>
+          </button>
+        </div>
+      </template>
+    </VehicleHeaderCard>
+
+    <BaseSheet
+      :open="!!pendingAction && hasVehicles && !editorOpen"
+      label="选择记账载具"
+      @close="pendingAction = null"
+    >
+      <div v-if="pendingAction" class="action-picker">
+        <strong>{{ actionLabels[pendingAction] }} · 请选择载具</strong>
+        <button
+          v-for="vehicle in vehicles"
+          :key="vehicle.id"
+          type="button"
+          :disabled="selecting"
+          @click="handleSelectVehicle(vehicle.id)"
+        >
+          <span>{{ vehicle.name }}<small>{{ vehicle.licensePlate || '未登记车牌' }}</small></span>
+          <b>{{ pendingAction === 'fuel' ? (vehicle.fuelUnit === 'kWh' ? '充电' : '加油') : actionLabels[pendingAction] }} ›</b>
+        </button>
+        <button type="button" class="cancel" @click="pendingAction = null">取消</button>
+      </div>
+    </BaseSheet>
 
     <VehiclePickerPanel
       :open="pickerOpen"
@@ -253,7 +341,7 @@ async function handleDeleteMaint(): Promise<void> {
     <template v-else-if="hasVehicles">
       <VehicleCostPanel
         v-if="subView === 'COST'"
-        :fuel-logs="fuelLogs"
+        :fuel-logs="periodFuelLogs"
         :fuel-unit-label="fuelUnitLabel"
         :is-global-scope="isGlobalScope"
         :period-mode="periodMode"
@@ -262,7 +350,7 @@ async function handleDeleteMaint(): Promise<void> {
         :vehicle-fuel-units="vehicleFuelUnits"
         :vehicle-names="vehicleNames"
         :years="years"
-        @add-fuel="openCreateFuel"
+        @add-fuel="startAction('fuel')"
         @select-fuel="openEditFuel"
         @update:period-mode="store.setPeriodMode"
         @update:selected-year="store.setYear"
@@ -273,21 +361,21 @@ async function handleDeleteMaint(): Promise<void> {
         :logs="maintenanceLogs"
         :recent-label="recentMaintenanceLabel"
         :vehicle-names="vehicleNames"
-        @add="openCreateMaint"
+        @add="startAction('maintenance')"
         @select="openEditMaint"
       />
     </template>
 
     <div v-else class="empty-state">
       <strong>还没有载具档案</strong>
-      <p>添加第一台车后，即可开始记录补能与维保。</p>
+      <p>请先添加载具，再记录补能、维保或批量导入。</p>
       <button type="button" @click="openCreateVehicle">添加载具</button>
     </div>
 
     <VehicleEditorSheet
       :open="editorOpen"
       :vehicle="editorVehicle"
-      @close="editorOpen = false; editingVehicle = false"
+      @close="closeEditor"
       @remove="handleDeleteVehicle"
       @save="handleSaveVehicle"
     />
@@ -308,14 +396,82 @@ async function handleDeleteMaint(): Promise<void> {
       @remove="handleDeleteMaint"
       @save="handleSaveMaint"
     />
+    <VehicleImportSheet
+      v-if="importOpen && selectedVehicle"
+      :vehicle="selectedVehicle"
+      @close="importOpen = false"
+    />
   </div>
 </template>
 
 <style scoped>
 .vehicle-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   padding-bottom: 12px;
+}
+
+.quick-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.quick-actions button,
+.action-picker button {
+  padding: 12px 4px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.quick-actions button:first-child {
+  background: var(--primary);
+  color: var(--surface);
+}
+
+.quick-actions small,
+.action-picker small {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.68rem;
+  font-weight: 500;
+}
+
+.action-picker {
+  display: grid;
+  gap: 10px;
+}
+
+.action-picker button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-inline: 14px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.action-picker small {
+  color: var(--muted-strong);
+}
+
+.action-picker b {
+  flex-shrink: 0;
+  color: var(--primary);
+}
+
+.action-picker .cancel {
+  justify-content: center;
+  color: var(--muted-strong);
 }
 
 .loading-state,

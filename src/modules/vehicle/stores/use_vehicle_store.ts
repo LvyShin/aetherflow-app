@@ -10,6 +10,7 @@ import type {
   VehicleSubView,
 } from '../models/vehicle'
 import { SqliteVehicleRepository } from '../repositories/sqlite_vehicle_repository'
+import type { VehicleImportPreview, VehicleImportResult } from '../services/vehicle_import'
 import { buildVehicleCostSummary } from '../services/vehicle_stats'
 
 const repository = new SqliteVehicleRepository()
@@ -161,6 +162,21 @@ export const useVehicleStore = defineStore('vehicle', () => {
     await refreshVehicleDetails()
   }
 
+  async function importVehicleLogs(preview: VehicleImportPreview): Promise<VehicleImportResult> {
+    if (!selectedVehicle.value || preview.vehicleId !== selectedVehicle.value.id) {
+      throw new Error('当前载具已变更，请重新选择文件')
+    }
+    const result = await repository.importVehicleLogs(preview)
+    vehicles.value = await repository.listVehicles()
+    await refreshVehicleDetails()
+    if (selectedVehicleId.value === preview.vehicleId && result.latestYear !== null) {
+      setSubView(preview.kind === 'fuel' ? 'COST' : 'MAINT')
+      setPeriodMode('YEAR')
+      setYear(result.latestYear)
+    }
+    return result
+  }
+
   async function createFuelLog(draft: Omit<FuelLogDraft, 'vehicleId'>): Promise<void> {
     if (isGlobalScope.value || !selectedVehicleId.value) {
       throw new Error('请先选择载具后再记补能')
@@ -247,6 +263,7 @@ export const useVehicleStore = defineStore('vehicle', () => {
     createVehicle,
     updateVehicle,
     deleteSelectedVehicle,
+    importVehicleLogs,
     createFuelLog,
     updateFuelLog,
     deleteFuelLog,

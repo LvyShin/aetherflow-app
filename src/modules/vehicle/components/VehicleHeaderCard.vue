@@ -46,6 +46,7 @@ const emit = defineEmits<{
         </small>
       </div>
     </div>
+    <slot name="actions" />
     <div class="sub-tabs">
       <button
         type="button"
@@ -78,9 +79,10 @@ const emit = defineEmits<{
 
 .identity {
   display: grid;
-  grid-template-columns: 48px 1fr;
+  grid-template-columns: 48px minmax(0, 1fr);
   gap: 12px;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 .avatar {

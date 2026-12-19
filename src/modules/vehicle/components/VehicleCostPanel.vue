@@ -34,6 +34,10 @@ function vehicleLabel(vehicleId: string): string {
 function unitLabel(vehicleId: string): string {
   return props.vehicleFuelUnits?.[vehicleId] ?? props.fuelUnitLabel
 }
+
+function selectYear(event: Event): void {
+  emit('update:selectedYear', Number((event.target as HTMLSelectElement).value))
+}
 </script>
 
 <template>
@@ -63,8 +67,10 @@ function unitLabel(vehicleId: string): string {
         </button>
       </div>
       <select
+        v-if="periodMode !== 'ALL'"
+        aria-label="统计年份"
         :value="selectedYear"
-        @change="emit('update:selectedYear', Number(($event.target as HTMLSelectElement).value))"
+        @change="selectYear"
       >
         <option v-for="year in years" :key="year" :value="year">{{ year }}年</option>
       </select>
@@ -109,10 +115,12 @@ function unitLabel(vehicleId: string): string {
     <section class="rank-card">
       <header>
         <strong>补能记录</strong>
-        <button v-if="!isGlobalScope" type="button" @click="emit('addFuel')">+ 记补能</button>
+        <button type="button" @click="emit('addFuel')">
+          ＋ {{ isGlobalScope ? '加油 / 充电' : (fuelUnitLabel === 'kWh' ? '充电' : '加油') }}
+        </button>
       </header>
       <div v-if="fuelLogs.length === 0" class="empty">
-        {{ isGlobalScope ? '暂无补能记录' : '暂无补能记录，点击右上角添加' }}
+        {{ periodMode === 'ALL' ? '暂无补能记录' : '本周期暂无补能记录，可切换年份或查看所有记账' }}
       </div>
       <button
         v-for="log in fuelLogs"
@@ -127,9 +135,10 @@ function unitLabel(vehicleId: string): string {
           </strong>
           <small>
             <template v-if="isGlobalScope">{{ vehicleLabel(log.vehicleId) }} · </template>
-            {{ log.odometer.toLocaleString('zh-CN') }} km · {{ log.volume.toFixed(2) }}{{ unitLabel(log.vehicleId) }}
-            <template v-if="log.isFull"> · 已加满</template>
+            {{ log.odometer.toLocaleString('zh-CN') }} 公里 · {{ log.volume.toFixed(2) }}{{ unitLabel(log.vehicleId) === 'kWh' ? '度' : '升' }}
+            <template v-if="log.isFull"> · {{ unitLabel(log.vehicleId) === 'kWh' ? '已充满' : '已加满' }}</template>
           </small>
+          <small v-if="log.remark">备注：{{ log.remark }}</small>
         </div>
         <b>¥{{ formatCents(log.totalAmount) }}</b>
       </button>
@@ -170,11 +179,13 @@ function unitLabel(vehicleId: string): string {
 <style scoped>
 .cost-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
 .period-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 10px;
@@ -331,6 +342,11 @@ header span,
   display: grid;
   gap: 3px;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fuel-row strong {
+  white-space: pre-line;
 }
 
 .fuel-row small {
@@ -356,7 +372,7 @@ header span,
 
 .bars {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
   align-items: end;
   min-height: 160px;
@@ -374,6 +390,7 @@ header span,
   font-size: 0.54rem;
   color: var(--muted-strong);
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .track {

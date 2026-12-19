@@ -26,11 +26,11 @@ function vehicleLabel(vehicleId: string): string {
         <strong>{{ isGlobalScope ? '全部载具维保履历' : '车辆健康与维保履历' }}</strong>
         <small>{{ recentLabel }}</small>
       </div>
-      <button v-if="!isGlobalScope" type="button" @click="emit('add')">+ 记维保</button>
+      <button type="button" @click="emit('add')">＋ 新增维保</button>
     </section>
 
     <div v-if="logs.length === 0" class="empty">
-      {{ isGlobalScope ? '暂无维保记录' : '还没有维保记录，点击上方按钮添加。' }}
+      还没有维保记录，点击上方按钮添加。
     </div>
 
     <button
@@ -49,6 +49,7 @@ function vehicleLabel(vehicleId: string): string {
         <p v-if="isGlobalScope" class="shop">{{ vehicleLabel(log.vehicleId) }}</p>
         <p class="shop">{{ log.serviceShop }}</p>
         <p class="items">{{ log.itemsSummary }}</p>
+        <p v-if="log.remark" class="items">备注：{{ log.remark }}</p>
         <footer>
           <span>花费 ¥{{ formatCents(log.cost) }}</span>
           <span v-if="log.nextServiceMileage">
@@ -64,7 +65,9 @@ function vehicleLabel(vehicleId: string): string {
 <style scoped>
 .maint-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+  overflow-wrap: anywhere;
 }
 
 .health-card {
@@ -166,6 +169,7 @@ header span {
 
 .items {
   color: var(--muted-strong);
+  white-space: pre-line;
 }
 
 footer {
