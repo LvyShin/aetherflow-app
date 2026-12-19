@@ -3,6 +3,7 @@ import { computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useTransactionStore } from '../../transactions/stores/use_transaction_store'
 import AiSettingsPanel from './AiSettingsPanel.vue'
+import VersionFooter from '../components/VersionFooter.vue'
 import { useSettingsStore } from '../stores/use_settings_store'
 
 const settingsStore = useSettingsStore()
@@ -114,6 +115,7 @@ async function resetAllData(): Promise<void> {
     <button class="danger" type="button" @click="resetAllData">
       彻底清空所有记账与报表数据并置零
     </button>
+    <VersionFooter />
   </div>
 </template>
 
