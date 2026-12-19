@@ -21,9 +21,11 @@ export const DEFAULT_AUTO_ACCOUNTING: AutoAccountingSettings = {
     sms: true,
     wechat: true,
     alipay: true,
-    unionpay: false,
-    jd: false,
-    meituan: false,
+    unionpay: true,
+    jd: true,
+    taobao: true,
+    meituan: true,
+    douyin: true,
   },
 }
 
@@ -63,32 +65,42 @@ export const AUTO_ACCOUNTING_CHANNELS: Array<{
 }> = [
   {
     id: 'sms',
-    label: '短信通知',
-    description: 'Android 解析银行交易短信并自动入账（需短信权限）',
+    label: '银行卡短信',
+    description: '仅接收新交易短信，不扫描历史收件箱',
   },
   {
     id: 'wechat',
     label: '微信',
-    description: 'Android 监听微信支付通知并自动入账（需通知使用权）',
+    description: '监听微信支付通知并自动入账（需通知使用权）',
   },
   {
     id: 'alipay',
     label: '支付宝',
-    description: 'Android 监听支付宝支付通知并自动入账',
+    description: '监听支付宝支付通知并自动入账',
   },
   {
     id: 'unionpay',
     label: '云闪付',
-    description: 'Android 监听云闪付通知并自动入账',
+    description: '监听云闪付通知并自动入账',
   },
   {
     id: 'jd',
     label: '京东',
-    description: 'Android 监听京东支付通知并自动入账',
+    description: '监听京东支付通知并自动入账',
+  },
+  {
+    id: 'taobao',
+    label: '淘宝',
+    description: '识别淘宝、天猫实付与退款通知',
   },
   {
     id: 'meituan',
     label: '美团',
-    description: 'Android 监听美团支付通知并自动入账',
+    description: '监听美团支付通知并自动入账',
+  },
+  {
+    id: 'douyin',
+    label: '抖音',
+    description: '识别抖音支付、订单实付与退款通知',
   },
 ]
