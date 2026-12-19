@@ -6,47 +6,44 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency: release-${{ github.ref }}
 
 jobs:
   android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11.4.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
+          node-version: 24
+      - name: 校验标签并安装项目指定版本的 pnpm
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+          npm install -g "$(node -p 'require("./package.json").packageManager')"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
-      - name: Install & build web
+      - name: 测试并构建 Web
         run: |
           pnpm install --frozen-lockfile
+          pnpm test
           pnpm build
-          npx cap sync android
-      - name: Assemble debug APK
+          pnpm exec cap sync android
+      - name: 测试并构建 Android 应用
         working-directory: android
-        run: ./gradlew assembleDebug
-      - name: Assemble release unsigned APK
-        working-directory: android
-        run: ./gradlew assembleRelease
-      - name: Rename artifacts
+        run: ./gradlew :app:testReleaseUnitTest :app:assembleDebug :app:assembleRelease
+      - name: 校验 Android 版本并整理安装包
         run: |
+          test "$GITHUB_REF_NAME" = "v$(jq -r '.elements[0].versionName' android/app/build/outputs/apk/release/output-metadata.json)"
           mkdir -p dist-native
           cp android/app/build/outputs/apk/debug/app-debug.apk \
             "dist-native/AetherFlow-${GITHUB_REF_NAME}-debug.apk"
           cp android/app/build/outputs/apk/release/app-release-unsigned.apk \
-            "dist-native/AetherFlow-${GITHUB_REF_NAME}-release-unsigned.apk" \
-            || cp android/app/build/outputs/apk/release/*.apk \
             "dist-native/AetherFlow-${GITHUB_REF_NAME}-release-unsigned.apk"
-      - name: Sign & verify release APK (optional)
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      - name: 使用已配置的证书签名并验证正式包
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -54,6 +51,11 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" ]]; then
+            echo "::notice::未配置发布证书，需由维护者另行上传本地签名包。"
+            exit 0
+          fi
+          : "${ANDROID_KEYSTORE_PASSWORD:?缺少证书库密码}" "${ANDROID_KEY_ALIAS:?缺少别名}" "${ANDROID_KEY_PASSWORD:?缺少密钥密码}"
           KEYSTORE_TMP="$(mktemp /tmp/aetherflow-XXXXXX.jks)"
           ALIGNED_TMP="$(mktemp /tmp/aetherflow-aligned-XXXXXX.apk)"
           trap 'rm -f "$KEYSTORE_TMP" "$ALIGNED_TMP"' EXIT
@@ -70,48 +72,29 @@ jobs:
             --out "dist-native/AetherFlow-${GITHUB_REF_NAME}.apk" \
             "$ALIGNED_TMP"
           "$BUILD_TOOLS/apksigner" verify --verbose "dist-native/AetherFlow-${GITHUB_REF_NAME}.apk"
-      - name: Generate SHA-256 checksums
-        run: |
-          (cd dist-native && sha256sum *.apk > SHA256SUMS.txt)
-      - uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
         with:
-          files: dist-native/*
-          generate_release_notes: true
-          body: |
-            ## AetherFlow Native Release
-
-            - `*-debug.apk`：调试安装包
-            - `*-release-unsigned.apk`：未签名正式包（可自行对齐签名）
-            - 若已配置 Keystore Secrets，将额外提供已签名 `AetherFlow-vX.Y.Z.apk`
-
-            安装与侧载说明见仓库 `DISTRIBUTION.md`。
+          name: android
+          path: dist-native/*.apk
+          if-no-files-found: error
 
   ios:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11.4.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-      - name: Install CocoaPods
-        run: brew install cocoapods
-      - name: Install, add iOS if missing, sync
+          node-version: 24
+      - name: 准备 iOS 工程
         run: |
+          command -v pod || brew install cocoapods
+          npm install -g "$(node -p 'require("./package.json").packageManager')"
           pnpm install --frozen-lockfile
           pnpm build
-          if [ ! -d ios ]; then
-            npx cap add ios
-          fi
-          npx cap sync ios
-      - name: Build unsigned IPA archive (no signing)
+          pnpm exec cap sync ios
+      - name: 归档并校验未签名 IPA
         run: |
           mkdir -p dist-native
-          set +e
           xcodebuild \
             -workspace ios/App/App.xcworkspace \
             -scheme App \
@@ -120,17 +103,36 @@ jobs:
             -archivePath dist-native/AetherFlow.xcarchive \
             CODE_SIGNING_ALLOWED=NO \
             archive
-          status=$?
-          set -e
-          if [ $status -ne 0 ]; then
-            echo "iOS archive failed (signing/Xcode env). See DISTRIBUTION.md"
-            exit 0
-          fi
           mkdir -p dist-native/Payload
           cp -R dist-native/AetherFlow.xcarchive/Products/Applications/App.app dist-native/Payload/
+          test "$GITHUB_REF_NAME" = "v$(plutil -extract CFBundleShortVersionString raw dist-native/Payload/App.app/Info.plist)"
           (cd dist-native && zip -r "AetherFlow-${GITHUB_REF_NAME}-unsigned.ipa" Payload)
-      - uses: softprops/action-gh-release@v2
-        if: hashFiles('dist-native/*.ipa') != ''
+      - uses: actions/upload-artifact@v4
         with:
-          files: dist-native/*.ipa
-          generate_release_notes: true
+          name: ios
+          path: dist-native/*.ipa
+          if-no-files-found: error
+
+  release:
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist-native
+          merge-multiple: true
+      - name: 生成校验清单并发布 GitHub Release
+        working-directory: dist-native
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha256sum *.apk *.ipa > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "以太记账 ${GITHUB_REF_NAME}" --generate-notes \
+            --notes "Android 正式签名包为 AetherFlow-${GITHUB_REF_NAME}.apk，如未列出请等待维护者补充。debug 仅供测试，unsigned 文件需自行签名。升级前请备份账本。校验请查看 SHA256SUMS.txt 或对应的 .sha256 文件。[安装说明](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/DISTRIBUTION.md)" \
+            ./*.apk ./*.ipa SHA256SUMS.txt

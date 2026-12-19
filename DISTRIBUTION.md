@@ -1,24 +1,17 @@
 # AetherFlow 免商店分发说明
 
-本文说明如何安装、签名与分发以太记账的 Android / iOS 包，对应 Phase 4。
+从 [GitHub Releases](https://github.com/LvyShin/aetherflow-app/releases) 的 **Assets** 区下载应用，不要把自动生成的 `Source code` 压缩包当作安装包。升级前请在「设置 → 备份与恢复」导出完整备份并妥善保管。
 
 ## 1. 本地构建
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm native:prepare   # web build + cap sync
 pnpm cap:android      # 打开 Android Studio
 pnpm cap:ios          # 打开 Xcode（需 macOS）
 ```
 
-首次接入原生工程：
-
-```bash
-pnpm build
-npx cap add android   # 仓库已包含 android/ 时可跳过
-npx cap add ios       # 需要本机 CocoaPods；也可在 CI macOS Runner 自动生成
-npx cap sync
-```
+仓库已包含 Android 与 iOS 工程。只开发一个平台时，运行 `pnpm build:android` 或 `pnpm build:ios`。Android 需 JDK 21、Android SDK 35；iOS 需 macOS、完整 Xcode 和 CocoaPods。
 
 ## 2. Android
 
@@ -26,9 +19,12 @@ npx cap sync
 
 | 文件 | 说明 |
 | --- | --- |
-| `AetherFlow-vX.Y.Z-debug.apk` | 调试包，可直接安装 |
-| `AetherFlow-vX.Y.Z-release-unsigned.apk` | 未签名正式包 |
-| `AetherFlow-vX.Y.Z.apk` | 已签名正式包（需配置 GitHub Secrets） |
+| `AetherFlow-vX.Y.Z.apk` | 正式签名包，普通用户请选择此文件 |
+| `AetherFlow-vX.Y.Z-debug.apk` | 测试用，不能覆盖不同签名的正式包 |
+| `AetherFlow-vX.Y.Z-release-unsigned.apk` | 未签名构建产物，不能直接安装 |
+| `SHA256SUMS.txt` / `*.apk.sha256` | 工作流产物校验清单 / 本地签名包校验文件 |
+
+下载对应的校验文件，在同一目录下运行 `shasum -a 256 -c AetherFlow-vX.Y.Z.apk.sha256`（将版本替换为实际版本）。若使用汇总清单，可运行 `shasum -a 256 AetherFlow-vX.Y.Z.apk` 核对对应行。校验失败请勿安装。遇到签名冲突时先核对来源，切勿为升级直接卸载应用。
 
 ### 2.2 本地正式包签名
 
@@ -45,7 +41,7 @@ keytool -genkeypair -v \
 2. 一键构建、对齐、签名并生成 SHA-256：
 
 ```bash
-pnpm apk:release -- -v v1.0.0 -k ~/.aetherflow-keys/aetherflow-release.jks -a aetherflow
+pnpm run apk:release -k ~/.aetherflow-keys/aetherflow-release.jks -a aetherflow
 ```
 
 3. 也可在本地创建 `android/keystore.properties`（已被 `.gitignore` 忽略），让 `./gradlew assembleRelease` 自动签名：
@@ -64,12 +60,7 @@ keyPassword=<你的密钥密码>
 - `ANDROID_KEY_ALIAS`
 - `ANDROID_KEY_PASSWORD`
 
-打 Tag 后触发：
-
-```bash
-git tag v1.3.0
-git push origin v1.3.0
-```
+仅在受信任的 Release 工作流中配置上述 Secrets，不要提交密钥库、密码或本机配置文件。未配置证书时，流水线仅产出 Android 调试包、未签名 APK 与未签名 IPA。正式包可在本机签名后补充到同一发行版，详见[发布清单](#5-版本与发布清单)。
 
 ### 2.4 F-Droid 社区源（建议流程）
 
@@ -97,7 +88,7 @@ git push origin v1.3.0
 
 ### 3.3 正式签名 IPA（团队证书）
 
-在 Xcode 配置 Team、Bundle ID（默认 `app.aetherflow.wallet`），Archive 后导出 Ad Hoc / Enterprise / App Store 包。  
+在 Xcode 配置 Team、Bundle ID（默认 `app.aetherflow.wallet`），Archive 后导出 Ad Hoc / Enterprise / App Store 包。
 CI 的 iOS Job 默认 `CODE_SIGNING_ALLOWED=NO`，仅生成可用于侧载加工的未签名产物。
 
 ## 4. 原生能力边界（当前版本）
@@ -111,8 +102,25 @@ CI 的 iOS Job 默认 `CODE_SIGNING_ALLOWED=NO`，仅生成可用于侧载加工
 
 ## 5. 版本与发布清单
 
-1. 更新 `package.json` version。
-2. `pnpm typecheck && pnpm test && pnpm build`
-3. `npx cap sync`
-4. 打 Tag `vX.Y.Z` 并推送，等待 Release 产物。
-5. 在 Release 说明中附上本文件链接与已知限制。
+1. 同步 `package.json` 的 `version`、Android `versionName` 和 iOS `MARKETING_VERSION`，递增 `versionCode` 与 `CURRENT_PROJECT_VERSION`。
+2. 执行 `pnpm typecheck && pnpm test && pnpm build:android`，再执行 `(cd android && ./gradlew :app:testReleaseUnitTest :app:assembleRelease)`。确认签名证书与上一版本一致，提交变更，确保工作区干净。
+3. 仅为已审核且尚未发布的版本创建标签。下面的命令会触发公开发布流程，切勿强制移动已发布标签：
+
+```bash
+tag="v$(node -p 'require("./package.json").version')"
+git tag -a "$tag" -m "以太记账 $tag"
+git push --atomic origin master "refs/tags/$tag"
+```
+
+4. 在 [Release Native](https://github.com/LvyShin/aetherflow-app/actions/workflows/release-native.yml) 检查两个平台的构建结果。两者都成功后，发布任务统一生成 `SHA256SUMS.txt` 并创建 Release。若失败，先核对失败步骤和版本，不要覆盖已有附件。
+5. 如果签名证书只保存在本机，先按 2.2 节生成正式包，确认对应版本的 Release 没有同名附件，再运行：
+
+```bash
+tag="v$(node -p 'require("./package.json").version')"
+apk="AetherFlow-${tag}.apk"
+gh release view "$tag" --json assets --jq '.assets[].name'
+(cd dist-native && shasum -a 256 -c "$apk.sha256") &&
+  gh release upload "$tag" "dist-native/$apk" "dist-native/$apk.sha256"
+```
+
+6. 从发行页重新下载验证签名和校验值，确认说明包含安装方式、变更和已知限制。只上传对应版本安装包和校验文件，不要上传整个 `dist-native/`。
