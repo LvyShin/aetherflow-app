@@ -48,7 +48,11 @@ withDefaults(defineProps<{ name: AppIconName; size?: number }>(), { size: 20 })
     <template v-else-if="name === 'moon'">
       <path d="M20.7 14A9 9 0 0 1 10 3.3 9 9 0 1 0 20.7 14Z" />
     </template>
-    <template v-else-if="name === 'settings' || name === 'sun'">
+    <template v-else-if="name === 'settings'">
+      <path d="M10 2h4l.6 2.6 1.8 1 2.6-.7 2 3.5-1.9 1.9v3.4l1.9 1.9-2 3.5-2.6-.7-1.8 1L14 22h-4l-.6-2.6-1.8-1-2.6.7-2-3.5 1.9-1.9v-3.4L3 8.4l2-3.5 2.6.7 1.8-1Z" />
+      <circle cx="12" cy="12" r="3.4" />
+    </template>
+    <template v-else-if="name === 'sun'">
       <circle cx="12" cy="12" r="3" />
       <path d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.4-6.4-1.4 1.4M7 17l-1.4 1.4m12.8 0L17 17M7 7 5.6 5.6" />
     </template>
