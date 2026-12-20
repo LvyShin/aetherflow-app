@@ -161,7 +161,6 @@ function selectYear(event: Event): void {
     <section class="compare-card">
       <header>
         <strong>年度对比</strong>
-        <span>柱状对比</span>
       </header>
       <div class="bars">
         <div v-for="item in summary.yearCompare" :key="item.year" class="bar-col">
