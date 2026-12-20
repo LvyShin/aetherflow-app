@@ -281,6 +281,7 @@ async function onPrimaryDragEnd(flowType: CategoryFlowType): Promise<void> {
   display: grid;
   gap: 16px;
   padding-bottom: 12px;
+  margin-top: 4px;
 }
 
 .hint {

@@ -132,6 +132,7 @@ async function runAction(action: () => Promise<void>): Promise<void> {
 .backup-page {
   display: grid;
   gap: 14px;
+  margin-top: 4px;
 }
 
 .intro-card {

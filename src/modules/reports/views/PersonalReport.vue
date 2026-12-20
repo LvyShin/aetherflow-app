@@ -163,7 +163,7 @@ function edit(row: TransactionView): void {
 <style scoped>
 .book { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; font-size: .8rem; }
 .overview, .year, .empty {
-  padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px;
+  padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; margin-top: 4px;
 }
 .overview { background: linear-gradient(135deg, var(--surface) 55%, var(--primary-soft)); }
 header, .tabs, .add, .balance, .filters, .line, .loan-state, .payment {

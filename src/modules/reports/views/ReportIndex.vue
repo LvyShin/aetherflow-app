@@ -180,6 +180,7 @@ function openDrilldownTransaction(transaction: TransactionView): void {
   display: grid;
   gap: 14px;
   padding-bottom: 12px;
+  margin-top: 4px;
 }
 
 .special-books {

@@ -31,6 +31,7 @@ const tutorialOpen = ref(false)
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 14px;
+  margin-top: 4px;
   padding: 20px;
   overflow: hidden;
   border: 1px solid #d9e5fb;

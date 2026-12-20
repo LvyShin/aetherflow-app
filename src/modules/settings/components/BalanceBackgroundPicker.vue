@@ -61,6 +61,7 @@ function onFileChange(): void {
   border: 1px solid var(--line);
   border-radius: 22px;
   background: var(--surface);
+  margin-top: 4px;
 }
 .preview {
   display: grid;
