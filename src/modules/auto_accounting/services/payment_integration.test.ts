@@ -80,7 +80,23 @@ describe('模拟系统事件 → 解析 → 实际 SQLite 入账', () => {
     expect(await repository.listTransactions()).toEqual(before)
   })
 
-  it('模拟主号扫码付款凭证与转账完成通知，保留各自的投递时间', async () => {
+  it('微信不同标题统一记账，独立同额交易不合并，同单号更新不重复', async () => {
+    const first = payment('com.tencent.mm', '微信', '微信支付：已支付26.37元，交易单号：TESTWX001')
+    const second = payment('com.tencent.mm', '微信2 （微信分身）', '微信支付：已支付26.37元，交易单号：TESTWX002')
+    expect(await handlePaymentEvent(first)).toBe('inserted')
+    expect(await handlePaymentEvent(second)).toBe('inserted')
+    expect(await handlePaymentEvent({ ...second, title: '微信', eventId: '同单号更新' })).toBe('duplicate')
+    const rows = (await repository.listTransactions()).filter(row => row.amount === 2637)
+    expect(rows).toHaveLength(2)
+    for (const row of rows) {
+      expect(row).toMatchObject({
+        accountId: 'account:wechat', merchant: '微信', flowType: 'EXPENSE',
+        remark: '微信通知记账', sourceTag: '微信通知记账',
+      })
+    }
+  })
+
+  it('模拟扫码付款凭证与转账完成通知，保留各自的投递时间', async () => {
     const scan = payment('com.tencent.mm', '微信支付', '交易凭证\n交易类型：扫二维码付款-给测试摊位\n付款金额：￥80.00')
     const transfer = payment('com.tencent.mm', '微信', '微信支付助手：转账完成，转给测试收款人 200元')
     scan.postedAt = new Date(2026, 11, 20, 12, 55).getTime()

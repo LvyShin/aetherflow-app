@@ -36,11 +36,14 @@ public class PaymentSignalsTest {
 
     @Test
     public void separatesWechatReceiptsFromChatAcrossProfiles() {
-        for (String title : new String[]{"微信", "微信2", "微信（分身）", "微信·双开", "微信 2"}) {
+        for (String title : new String[]{"微信", "微信2", "微信（分身）", "微信·双开", "微信 2", "微信2 （微信分身）"}) {
+            assertEquals("微信", PaymentSignals.paymentLabel("wechat", title));
             assertTrue(PaymentSignals.acceptsNotification("wechat", title, "微信支付：扫二维码付款80.00元"));
             assertTrue(PaymentSignals.acceptsNotification("wechat", title, "转账成功，转账金额：¥200.00"));
             assertFalse(PaymentSignals.acceptsNotification("wechat", title, "同事：已支付200元"));
         }
+        assertEquals("微信支付:已支付2.50元", PaymentSignals.paymentLabel("wechat", "[分身] 微信支付：已支付2.50元"));
+        assertEquals("付款金额:2.50元", PaymentSignals.paymentLabel("wechat", "付款金额：2.50元"));
         assertFalse(PaymentSignals.acceptsNotification("wechat", "同事", "微信支付：扫二维码付款80元"));
         assertFalse(PaymentSignals.acceptsNotification("wechat", "微信支付", "支付验证码123456，金额20元"));
         assertTrue(PaymentSignals.acceptsNotification("wechat", "【分身】微信", "[2条] 微信支付助手：实付80元"));

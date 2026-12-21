@@ -19,7 +19,10 @@ final class PaymentSignals {
     );
     private static final Pattern WECHAT_SOURCE = Pattern.compile("微信支付|微信收款|微信转账|微信红包|收款助手|支付凭证|零钱通|微信商家助手|^(?:扫二维码付款|扫码付款|二维码付款|转账成功|付款成功|支付成功|转账凭证)$");
     private static final String PREFIX = "(?:[\\[【(](?:\\d+条(?:新?消息)?|分身|双开|应用分身)[\\]】)]\\s*)*";
-    private static final Pattern WECHAT_APP = Pattern.compile(PREFIX + "微信\\s*(?:[0-9]+|[·(\\s-]*(?:分身|双开|应用分身|多开)\\d*\\)?)?");
+    private static final String WECHAT_ALIAS = "微信(?:\\s*\\d+)?(?:[·(\\s-]*(?:微信)?(?:分身|双开|应用分身|多开)\\d*\\)?)?";
+    private static final Pattern WECHAT_APP = Pattern.compile(PREFIX + WECHAT_ALIAS);
+    private static final Pattern WECHAT_PREFIX = Pattern.compile("^" + PREFIX + "(?=微信|收款助手|支付凭证)");
+    private static final Pattern WECHAT_LABEL = Pattern.compile("^" + WECHAT_ALIAS + "(?=:|$)");
     private static final Pattern WECHAT_RECEIPT = Pattern.compile(
         "^" + PREFIX + "(?:[\\[【]?(?:微信支付|微信收款助手|微信转账|收款助手|微信红包|支付凭证)|"
         + "(?:扫二维码付款|扫码付款|二维码付款|付款成功|支付成功|转账成功|转账完成|收到转账|收款到账|退款成功|已支付)(?=[:,。!\\s¥\\d]|人民币|成功))"
@@ -38,6 +41,13 @@ final class PaymentSignals {
 
     static boolean isWechatApp(String title) {
         return title.isEmpty() || WECHAT_APP.matcher(normalize(title)).matches();
+    }
+
+    /** 只清除来源前缀，不改动交易正文中的商户、金额和单号。 */
+    static String paymentLabel(String channel, String value) {
+        if (!"wechat".equals(channel)) return value;
+        String text = WECHAT_PREFIX.matcher(normalize(value)).replaceFirst("");
+        return WECHAT_LABEL.matcher(text).replaceFirst("微信");
     }
 
     static boolean isWechatSource(String title) {

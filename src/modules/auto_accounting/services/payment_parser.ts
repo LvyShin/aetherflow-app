@@ -62,7 +62,9 @@ export function parsePaymentText(
   text: string,
   postedAt: number,
 ): ParsedPayment | null {
-  const sender = normalizeText(title)
+  const normalizedTitle = normalizeText(title)
+  // 来源编号不是商户名；旧队列也统一使用「微信」作为无商户时的回退名称。
+  const sender = stripPrefix(normalizedTitle) === '微信' ? '微信' : normalizedTitle
   const body = normalizeText(text)
   const combined = `${sender}\n${body}`.trim()
   if (!combined || INVALID.some((pattern) => pattern.test(combined))) return null
@@ -137,7 +139,7 @@ function normalizeText(value: string): string {
 function stripPrefix(value: string): string {
   return value
     .replace(/^(?:(?:\[|【|\()(?:\d+条(?:新?消息)?|(?:应用分身|分身|双开|多开)\d*)(?:\]|】|\))\s*)+/, '')
-    .replace(/^(微信|支付宝)[ ·-]*(?:\(|【|\[)?(?:(?:分身|双开|多开|应用分身)\d*|\d+)(?:\)|】|\])?/, '$1')
+    .replace(/^(微信|支付宝)[ ·-]*(?:\d+\s*)?(?:\(|【|\[)?(?:(?:微信)?(?:分身|双开|多开|应用分身)\d*|\d+)(?:\)|】|\])?/, '$1')
     .replace(/^(?:\[|【)(微信支付助手|微信支付|微信转账|微信收款助手|支付宝)(?:\]|】)/, '$1:')
 }
 
