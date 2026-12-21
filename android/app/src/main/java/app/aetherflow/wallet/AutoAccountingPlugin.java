@@ -44,6 +44,7 @@ import java.util.Map;
 public class AutoAccountingPlugin extends Plugin {
     private static volatile AutoAccountingPlugin instance;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private volatile boolean debugMode;
 
     @Override
     public void load() {
@@ -104,14 +105,38 @@ public class AutoAccountingPlugin extends Plugin {
         call.resolve();
     }
 
-    @PluginMethod
-    public void getDiagnostics(PluginCall call) {
-        JSObject result = PaymentEventStore.diagnostics(getContext());
+    private void addPermissions(JSObject result) {
         result.put("notificationAccess", PaymentListenerConnection.granted(getContext()));
         result.put("connected", PaymentListenerConnection.connected());
         result.put("reconnecting", PaymentListenerConnection.reconnecting());
         result.put("smsPermission", hasSmsPermission());
         result.put("blockedChannels", findBlockedChannels());
+    }
+
+    @PluginMethod
+    public void getAccountingPermissions(PluginCall call) {
+        JSObject result = new JSObject();
+        addPermissions(result);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void setDebugMode(PluginCall call) {
+        debugMode = Boolean.TRUE.equals(call.getBoolean("enabled"));
+        call.resolve();
+    }
+
+    private boolean checkDebug(PluginCall call) {
+        if (debugMode) return true;
+        call.reject("请先长按设置页版本号开启本次调试");
+        return false;
+    }
+
+    @PluginMethod
+    public void getDiagnostics(PluginCall call) {
+        if (!checkDebug(call)) return;
+        JSObject result = PaymentEventStore.diagnostics(getContext());
+        addPermissions(result);
         call.resolve(result);
     }
 
@@ -166,11 +191,14 @@ public class AutoAccountingPlugin extends Plugin {
     @PluginMethod
     public void testListener(PluginCall call) {
         Context context = getContext().getApplicationContext();
-        mainHandler.post(() -> ListenerProbe.send(context, call));
+        mainHandler.post(() -> {
+            if (checkDebug(call)) ListenerProbe.send(context, call);
+        });
     }
 
     @PluginMethod
     public void testSamples(PluginCall call) {
+        if (!checkDebug(call)) return;
         try {
             JSObject result = new JSObject();
             result.put("samples", PaymentSamples.check());

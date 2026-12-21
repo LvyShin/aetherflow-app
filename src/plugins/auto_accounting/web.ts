@@ -7,6 +7,12 @@ import type {
 } from './definitions'
 
 export class AutoAccountingWeb extends WebPlugin implements AutoAccountingPlugin {
+  async getAccountingPermissions(): Promise<never> {
+    throw this.unimplemented('仅 Android 支持支付权限设置')
+  }
+
+  async setDebugMode(): Promise<void> {}
+
   async getDiagnostics(): Promise<AccountingDiagnostics> {
     throw this.unimplemented('仅 Android 支持监听诊断')
   }

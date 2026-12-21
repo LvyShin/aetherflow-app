@@ -6,12 +6,11 @@ import { getPlatformName } from '../../../shared/platform/native_runtime'
 import { currentTheme, themeLabels, themeMode } from '../../../shared/platform/appearance'
 import { AutoAccounting, type AccountingDiagnostics } from '../../../plugins/auto_accounting'
 import { useTransactionStore } from '../../transactions/stores/use_transaction_store'
+import { debugEnabled as enabled, setDebugSession } from '../services/debug_session'
 
 const platform = getPlatformName()
 const ledger = useTransactionStore()
 const versionText = ref(`v${version}`)
-const debugKey = 'aetherflow:debug'
-const enabled = ref(false)
 const panel = ref<HTMLElement>()
 const pressing = ref(false)
 const refreshing = ref(false)
@@ -23,7 +22,7 @@ const listener = computed(() => {
 })
 
 async function refresh(): Promise<void> {
-  if (platform !== 'android' || refreshing.value) return
+  if (!enabled.value || platform !== 'android' || refreshing.value) return
   refreshing.value = true
   try {
     const state = await AutoAccounting.getDiagnostics()
@@ -35,13 +34,12 @@ async function refresh(): Promise<void> {
   }
 }
 
-function setDebug(value: boolean): void {
-  enabled.value = value
+async function setDebug(value: boolean): Promise<void> {
   try {
-    if (value) sessionStorage.setItem(debugKey, '1')
-    else sessionStorage.removeItem(debugKey)
+    await setDebugSession(value)
   } catch {
-    // 禁用会话存储时，仅在本页保留调试状态。
+    window.alert('调试状态切换失败，请重新打开应用')
+    return
   }
   if (value) {
     void refresh()
@@ -67,7 +65,7 @@ function beginHold(event: PointerEvent | KeyboardEvent): void {
   pressing.value = true
   timer = setTimeout(() => {
     cancelHold()
-    setDebug(true)
+    void setDebug(true)
   }, 1200)
 }
 
@@ -78,11 +76,6 @@ function move(event: PointerEvent): void {
 onMounted(async () => {
   window.addEventListener('blur', cancelHold)
   document.addEventListener('visibilitychange', cancelHold)
-  try {
-    enabled.value = sessionStorage.getItem(debugKey) === '1'
-  } catch {
-    enabled.value = false
-  }
   if (enabled.value) void refresh()
   if (platform === 'web') return
   try {

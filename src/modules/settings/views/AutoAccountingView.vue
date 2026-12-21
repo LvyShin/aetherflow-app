@@ -7,8 +7,9 @@ import SettingsToggleRow from '../components/SettingsToggleRow.vue'
 import { useSettingsStore } from '../stores/use_settings_store'
 import { accountingError, processPendingPayments } from '../../auto_accounting/services/auto_accounting_runtime'
 import { checkPaymentSamples } from '../../auto_accounting/services/payment_diagnostics'
-import { AutoAccounting, type AccountingDiagnostics, type SignalReason, type SourceDiagnostic } from '../../../plugins/auto_accounting'
+import { AutoAccounting, type AccountingDiagnostics, type AccountingPermissions, type SignalReason, type SourceDiagnostic } from '../../../plugins/auto_accounting'
 import { getPlatformName } from '../../../shared/platform/native_runtime'
+import { debugEnabled } from '../services/debug_session'
 
 const PaymentReconciliation = defineAsyncComponent(() => import('../../auto_accounting/components/PaymentReconciliation.vue'))
 const store = useSettingsStore()
@@ -18,7 +19,8 @@ const disabledSources = computed(() => AUTO_ACCOUNTING_CHANNELS
   .map(({ label }) => label).join('、'))
 
 const native = getPlatformName() === 'android'
-const state = ref<AccountingDiagnostics>()
+const state = ref<AccountingPermissions>()
+const diagnostics = ref<AccountingDiagnostics>()
 const busy = ref(false)
 const feedback = ref('')
 const readError = ref(false)
@@ -57,7 +59,7 @@ function channelLabel(id: string): string {
 
 const sourceRows = computed(() => AUTO_ACCOUNTING_CHANNELS.map(({ id, label }) => ({
   label,
-  data: state.value?.sources?.find(row => row.channel === id),
+  data: diagnostics.value?.sources?.find(row => row.channel === id),
 })))
 
 let permissionTimer: ReturnType<typeof setInterval> | null = null
@@ -78,7 +80,14 @@ onUnmounted(() => {
 
 async function refreshDiagnostics(): Promise<void> {
   try {
-    state.value = await AutoAccounting.getDiagnostics()
+    if (debugEnabled.value) {
+      const detail = await AutoAccounting.getDiagnostics()
+      diagnostics.value = debugEnabled.value ? detail : undefined
+      state.value = detail
+    } else {
+      diagnostics.value = undefined
+      state.value = await AutoAccounting.getAccountingPermissions()
+    }
     readError.value = false
   } catch {
     readError.value = true
@@ -105,7 +114,7 @@ const actions = {
 }
 
 async function runAction(action: keyof typeof actions): Promise<void> {
-  if (busy.value) return
+  if (busy.value || (!debugEnabled.value && ['test', 'samples', 'retry'].includes(action))) return
   busy.value = true
   feedback.value = ''
   try {
@@ -153,20 +162,20 @@ async function openChannelSettings(channel: AutoAccountingChannel): Promise<void
 
     <p v-if="native && readError" class="hint" role="alert">无法读取监听状态，请重新打开应用。</p>
     <template v-else-if="native && state">
-      <p class="section-label">自动记账诊断</p>
+      <p class="section-label">{{ debugEnabled ? '自动记账诊断' : '监听与授权状态' }}</p>
       <section class="list-card">
         <div class="permission-row">
           <div>
             <strong>通知监听 · {{ connectionLabel }}</strong>
-            <p v-if="online">只验证本机静默通知回调，不代表微信等应用已发送交易详情。</p>
+            <p v-if="online">仅能处理系统实际送达且包含交易详情的通知。</p>
             <p v-else-if="state.notificationAccess">若重连无效，请在系统设置中关闭再开启通知使用权，并允许应用后台运行。</p>
             <p v-else>请先开启通知使用权。短信接收独立运行。</p>
           </div>
-          <button v-if="online" class="action" type="button" :disabled="busy"
+          <button v-if="debugEnabled && online" class="action" type="button" :disabled="busy"
             @click="runAction('test')">
             监听自检
           </button>
-          <button v-else-if="state.notificationAccess" class="action" type="button"
+          <button v-else-if="!online && state.notificationAccess" class="action" type="button"
             :disabled="busy || state.reconnecting" @click="runAction('reconnect')">
             重新连接
           </button>
@@ -177,7 +186,6 @@ async function openChannelSettings(channel: AutoAccountingChannel): Promise<void
           <p v-if="!autoAccounting.enabled" role="status">自动记账已关闭。</p>
           <p v-else-if="disabledSources" role="status">未开启：{{ disabledSources }}。可在下方「来源」中开启。</p>
           <p v-if="autoAccounting.channels.sms && !state.smsPermission" role="alert">短信来源已开启，但未授权接收短信。</p>
-          <p v-if="state.overflowAt" role="alert">{{ timeFormat.format(state.overflowAt) }} 队列曾满，部分事件未处理，请核对账单。</p>
           <template v-if="state.blockedChannels?.length">
             <p role="status">以下应用的系统通知已关闭，点击应用名设置。短信不受影响。</p>
             <div class="channel-actions">
@@ -187,21 +195,24 @@ async function openChannelSettings(channel: AutoAccountingChannel): Promise<void
               </button>
             </div>
           </template>
+        </div>
+        <div v-if="debugEnabled && diagnostics" class="diagnostics">
+          <p v-if="diagnostics.overflowAt" role="alert">{{ timeFormat.format(diagnostics.overflowAt) }} 队列曾满，部分事件未处理，请核对账单。</p>
           <dl>
             <dt>最近通知</dt>
             <dd>
-              <template v-if="state.notificationAt">{{ timeFormat.format(state.notificationAt) }} · {{ channelLabel(state.notificationChannel) }} · </template>
-              {{ reasons[state.notificationReason] }}
+              <template v-if="diagnostics.notificationAt">{{ timeFormat.format(diagnostics.notificationAt) }} · {{ channelLabel(diagnostics.notificationChannel) }} · </template>
+              {{ reasons[diagnostics.notificationReason] }}
             </dd>
             <dt>短信广播</dt>
             <dd>
-              <template v-if="state.smsAt">{{ timeFormat.format(state.smsAt) }} · </template>
-              {{ reasons[state.smsReason] }}
+              <template v-if="diagnostics.smsAt">{{ timeFormat.format(diagnostics.smsAt) }} · </template>
+              {{ reasons[diagnostics.smsReason] }}
             </dd>
             <dt>最近捕获</dt>
-            <dd>{{ state.capturedAt ? `${timeFormat.format(state.capturedAt)} · ${channelLabel(state.channel)}` : '暂无记录' }}</dd>
+            <dd>{{ diagnostics.capturedAt ? `${timeFormat.format(diagnostics.capturedAt)} · ${channelLabel(diagnostics.channel)}` : '暂无记录' }}</dd>
             <dt>处理结果</dt>
-            <dd>{{ outcomes[state.outcome] }}</dd>
+            <dd>{{ outcomes[diagnostics.outcome] }}</dd>
           </dl>
           <details>
             <summary>分来源记录 · 通知或短信送达与处理</summary>
@@ -214,17 +225,17 @@ async function openChannelSettings(channel: AutoAccountingChannel): Promise<void
               </template>
             </div>
           </details>
-          <details v-if="state.recentResults?.length">
-            <summary>近三天处理结果 · {{ state.recentResults.length }} 条</summary>
+          <details v-if="diagnostics.recentResults?.length">
+            <summary>近三天处理结果 · {{ diagnostics.recentResults.length }} 条</summary>
             <p>按处理顺序显示最近 50 条，时间为通知发布或短信发送时间，不代表交易时间。仅含已处理完的交易候选。</p>
-            <div v-for="(row, index) in state.recentResults" :key="index" class="source-status">
+            <div v-for="(row, index) in diagnostics.recentResults" :key="index" class="source-status">
               <strong>{{ timeFormat.format(row.at) }} · {{ channelLabel(row.channel) }}</strong>
               <p>{{ outcomes[row.outcome] }}</p>
             </div>
           </details>
-          <button v-if="state.pendingCount" class="action" type="button" :disabled="busy"
+          <button v-if="diagnostics.pendingCount" class="action" type="button" :disabled="busy"
             @click="runAction('retry')">
-            重试待处理事件（{{ state.pendingCount }}）
+            重试待处理事件（{{ diagnostics.pendingCount }}）
           </button>
           <button class="action" type="button" :disabled="busy" @click="runAction('samples')">检查各来源解析样例</button>
           <p>样例不生成账单。分来源记录仅显示最近回调和最近交易候选的处理结果，不展示原文。</p>

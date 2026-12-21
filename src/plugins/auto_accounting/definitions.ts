@@ -46,12 +46,15 @@ export interface SourceDiagnostic {
   outcome: AccountingDiagnostics['outcome'] | 'evicted'
 }
 
-export interface AccountingDiagnostics {
+export interface AccountingPermissions {
   notificationAccess: boolean
   connected: boolean
   reconnecting: boolean
   smsPermission: boolean
   blockedChannels: AutoAccountingChannel[]
+}
+
+export interface AccountingDiagnostics extends AccountingPermissions {
   notificationAt: number
   notificationChannel: AutoAccountingNativeChannel
   notificationReason: SignalReason
@@ -67,6 +70,8 @@ export interface AccountingDiagnostics {
 }
 
 export interface AutoAccountingPlugin {
+  getAccountingPermissions(): Promise<AccountingPermissions>
+  setDebugMode(options: { enabled: boolean }): Promise<void>
   getDiagnostics(): Promise<AccountingDiagnostics>
   reconnectListener(): Promise<void>
   testListener(): Promise<void>
