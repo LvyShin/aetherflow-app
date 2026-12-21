@@ -19,6 +19,19 @@ export interface PendingPaymentEventsResult {
   events: RawPaymentEvent[]
 }
 
+export interface ReviewConsent {
+  enabled: boolean
+  sms: boolean
+}
+
+export interface DevicePayments extends PendingPaymentEventsResult {
+  end: number
+  truncated: boolean
+  smsUnavailable: boolean
+  notificationsUnavailable: boolean
+  notificationTrayUnavailable?: boolean
+}
+
 export type PaymentOutcome =
   | 'inserted'
   | 'duplicate'
@@ -79,6 +92,9 @@ export interface AutoAccountingPlugin {
   openNotificationAccessSettings(): Promise<void>
   openChannelSettings(options: { channel: AutoAccountingChannel }): Promise<void>
   requestSmsPermission(): Promise<PermissionStatusResult>
+  getReviewConsent(): Promise<ReviewConsent>
+  setReviewConsent(options: ReviewConsent): Promise<ReviewConsent>
+  scanRecentPayments(options: { channels: AutoAccountingChannel[] }): Promise<DevicePayments>
   reviewBankSms(): Promise<PendingPaymentEventsResult & { truncated: boolean; end: number }>
   getPendingEvents(): Promise<PendingPaymentEventsResult>
   finishEvent(options: { eventId: string; outcome: PaymentOutcome }): Promise<void>

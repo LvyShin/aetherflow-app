@@ -1,21 +1,30 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { AutoAccounting } from '../../../plugins/auto_accounting'
 import { getPlatformName } from '../../../shared/platform/native_runtime'
 import { formatCents } from '../../../shared/utils/money'
 import { useTransactionStore } from '../../transactions/stores/use_transaction_store'
 import { isReviewExpired, type ReconciliationReview } from '../../transactions/services/reconciliation'
 import { prepareBillReview, prepareSmsReview } from '../services/reconciliation_sources'
+import { useSettingsStore } from '../../settings/stores/use_settings_store'
+import {
+  changeReviewConsent, changingConsent, deviceMessage, deviceResult, lastAddition,
+  manualReviewBusy as busy, reviewConsent, runDeviceReview, scanning,
+} from '../services/automatic_review'
 
 const ledger = useTransactionStore()
+const settings = useSettingsStore()
 const android = getPlatformName() === 'android'
 const picker = ref<HTMLInputElement>()
 const review = shallowRef<ReconciliationReview>()
 const selected = ref<string[]>([])
-const busy = ref(false)
+const blocked = computed(() => busy.value || scanning.value || changingConsent.value)
 const message = ref('')
 const error = ref('')
 const sources = { sms: '短信', wechat: '微信账单', alipay: '支付宝账单' }
+onMounted(() => {
+  if (android) void runDeviceReview()
+})
 const dates = new Intl.DateTimeFormat('zh-CN', {
   year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
@@ -75,7 +84,9 @@ watch(review, (current, _, onCleanup) => {
 })
 
 async function scan(file?: File): Promise<void> {
-  if (busy.value) return
+  // 系统文件选择器返回时也可能触发恢复前台，等待本轮扫描，避免丢失选中的文件。
+  if (file && scanning.value) await runDeviceReview()
+  if (blocked.value) return
   busy.value = true
   reset()
   try {
@@ -103,7 +114,7 @@ function chooseFile(event: Event): void {
 
 async function commit(): Promise<void> {
   const current = review.value
-  if (!current || busy.value || !selected.value.length || ledger.privacyMode || expireIfNeeded()) return
+  if (!current || blocked.value || !selected.value.length || ledger.privacyMode || expireIfNeeded()) return
   if (!window.confirm(`确认补录 ${selected.value.length} 笔？${summary.value}。不会修改或删除已有流水。`)) return
   busy.value = true
   error.value = ''
@@ -132,15 +143,48 @@ async function commit(): Promise<void> {
       <strong>近三天对账补录</strong>
       <button v-if="review" :disabled="busy" @click="reset">清空预览</button>
     </header>
-    <p>按本地时间核对前天零点至查询时刻的流水。每次只核对一个来源，勾选并确认后才入账。</p>
+    <p>核对本地时间前天零点至今的流水。无法读取微信、支付宝等应用的私有账本，也不能找回已清除且未捕获的通知。</p>
+    <template v-if="android">
+      <div class="actions">
+        <button :disabled="changingConsent || (!reviewConsent.enabled && (blocked || !settings.autoAccounting.enabled))"
+          @click="changeReviewConsent(!reviewConsent.enabled)">
+          {{ reviewConsent.enabled ? '关闭自动扫描' : '授权并开启自动扫描' }}
+        </button>
+        <button v-if="reviewConsent.enabled" :disabled="blocked || !settings.autoAccounting.enabled" @click="runDeviceReview()">
+          立即扫描
+        </button>
+      </div>
+      <p>自动扫描默认关闭。开启后，启动、进入本页或恢复前台时核对已授权的交易短信、待处理队列及当前通知栏中的支付通知。可信且无冲突的漏记将直接入账。</p>
+      <p v-if="reviewConsent.enabled && !settings.autoAccounting.enabled">自动记账已关闭，自动扫描暂停。</p>
+      <p v-if="reviewConsent.enabled && !reviewConsent.sms">当前仅授权通知对账。若要包括短信，请打开短信来源后关闭并重新授权自动扫描。</p>
+      <p v-if="scanning" role="status">正在检查本机授权与对账数据…</p>
+      <p v-if="deviceMessage" role="status">{{ deviceMessage }}</p>
+      <template v-if="deviceResult && !ledger.privacyMode">
+        <p role="status">最近扫描 {{ dates.format(deviceResult.end) }} · 自动补录 {{ deviceResult.inserted }} 笔 · 已匹配 {{ deviceResult.known }} · 已删除不恢复 {{ deviceResult.deleted }} · 重复 {{ deviceResult.duplicates }} · 待复核 {{ deviceResult.pending.length }} · 未解析 {{ deviceResult.unparsed }}</p>
+        <p v-if="lastAddition && !deviceResult.inserted">本次会话最近一次补录：{{ dates.format(lastAddition.end) }}，{{ lastAddition.count }} 笔。</p>
+        <p v-if="deviceResult.smsUnavailable && reviewConsent.sms" role="alert">短信不可读，请检查系统读取权限。不会自动申请权限。</p>
+        <p v-if="deviceResult.notificationsUnavailable" role="alert">通知使用权未开启，已跳过通知对账。</p>
+        <p v-else-if="deviceResult.notificationTrayUnavailable" role="alert">通知栏暂不可读，仅核对待处理通知。请在监听连接后重新扫描。</p>
+        <p v-if="deviceResult.truncated" role="alert">短信已达到 500 条上限，可能遗漏更早记录。</p>
+        <p v-if="deviceResult.unparsed">无法确认交易的消息未入账，请对照原始凭证人工核实。</p>
+        <details v-if="deviceResult.pending.length">
+          <summary>同额、重复或不确定的交易 · 待人工复核</summary>
+          <p>请先对照账本和原始凭证。确有漏记时，可在下方核对短信、选择官方文件或手动记账。通知候选只在本次会话内保留。</p>
+          <div v-for="{ draft } in deviceResult.pending" :key="draft.externalId" class="row">
+            <strong>{{ draft.sourceTag }} · {{ draft.flowType === 'INCOME' ? '收入' : '支出' }} ¥{{ formatCents(draft.amount) }}</strong>
+            <p>{{ describe(draft) }}</p>
+          </div>
+        </details>
+      </template>
+    </template>
     <p v-if="ledger.privacyMode">请先在账本关闭金额隐藏，再核对明细。</p>
     <template v-else>
       <div class="actions">
-        <button v-if="android" :disabled="busy" @click="scan()">核对短信</button>
-        <button :disabled="busy" @click="picker?.click()">选择微信 / 支付宝账单</button>
+        <button v-if="android" :disabled="blocked" @click="scan()">核对短信</button>
+        <button :disabled="blocked" @click="picker?.click()">选择微信 / 支付宝账单</button>
         <input ref="picker" hidden type="file" accept=".csv,.xls,.xlsx" @change="chooseFile" />
       </div>
-      <p>支持官方 CSV、XLS、XLSX 文件（≤ 1 MB）。请选择覆盖近三天的完整账单。</p>
+      <p>手动核对需逐笔勾选确认，不会开启自动扫描。支持官方 CSV、XLS、XLSX 文件（≤ 1 MB）。请选择覆盖近三天的完整账单。</p>
       <p v-if="android">本机每次最多返回最新 500 条候选短信。短信时间可能与交易时间不同，不能覆盖所有收支。</p>
       <p v-if="busy" role="status">正在处理，请稍候…</p>
       <p v-if="error" role="alert">{{ error }}</p>
@@ -180,7 +224,7 @@ async function commit(): Promise<void> {
         </div>
         <template v-if="pending.length">
           <p v-if="selected.length">{{ summary }}</p>
-          <button class="primary" :disabled="busy || !selected.length" @click="commit">确认补录 {{ selected.length }} 笔</button>
+          <button class="primary" :disabled="blocked || !selected.length" @click="commit">确认补录 {{ selected.length }} 笔</button>
         </template>
         <details v-if="review.ledgerOnly.length">
           <summary>账本中未精确匹配的同源记录（{{ review.ledgerOnly.length }}）</summary>

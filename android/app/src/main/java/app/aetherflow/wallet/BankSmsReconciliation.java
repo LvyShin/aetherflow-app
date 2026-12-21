@@ -9,7 +9,7 @@ import com.getcapacitor.JSObject;
 
 import java.util.Calendar;
 
-/** 仅手动查账使用，不写实时队列，不修改已读状态，也不接受外部查询条件。 */
+/** 仅在手动确认或本机已授权的对账中使用，不写实时队列，不修改已读状态。 */
 final class BankSmsReconciliation {
     private static final int MAX_EVENTS = 500;
     private static final String[] COLUMNS = { Sms.ADDRESS, Sms.DATE, Sms.DATE_SENT, Sms.BODY };
@@ -34,8 +34,7 @@ final class BankSmsReconciliation {
         return date.getTimeInMillis();
     }
 
-    static JSObject read(ContentResolver resolver) {
-        long now = System.currentTimeMillis();
+    static JSObject read(ContentResolver resolver, long now) {
         long start = startOfWindow(now);
         JSArray events = new JSArray();
         boolean truncated = false;

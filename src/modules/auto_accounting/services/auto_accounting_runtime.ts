@@ -5,6 +5,7 @@ import { AutoAccounting, type PaymentOutcome, type RawPaymentEvent } from '../..
 import { getPlatformName } from '../../../shared/platform/native_runtime'
 import { useSettingsStore } from '../../settings/stores/use_settings_store'
 import { useTransactionStore } from '../../transactions/stores/use_transaction_store'
+import { deviceReviewOutcome, runDeviceReview } from './automatic_review'
 import { resolveChannelFromPackage } from './channel_packages'
 import { parsePaymentText, toAutoAccountingDraft } from './payment_parser'
 
@@ -24,8 +25,12 @@ export async function startNativeIntegrations(): Promise<void> {
       void processPendingPayments()
     })
     resumeListener = await App.addListener('appStateChange', ({ isActive }) => {
-      if (isActive) void processPendingPayments()
+      if (isActive) {
+        void runDeviceReview()
+        void processPendingPayments()
+      }
     })
+    void runDeviceReview()
     await processPendingPayments()
   } catch {
     accountingError.value = '无法启动支付事件监听，请重新打开应用'
@@ -85,6 +90,10 @@ export async function handlePaymentEvent(event: RawPaymentEvent): Promise<Paymen
   const draft = await toAutoAccountingDraft(channel, parsed, event.eventId)
   const transactionStore = useTransactionStore()
   await transactionStore.initialize()
+  const reviewed = await deviceReviewOutcome(event.eventId)
+  if (!settingsStore.autoAccounting.enabled) return 'disabled'
+  if (!settingsStore.autoAccounting.channels[channel]) return 'channelDisabled'
+  if (reviewed) return reviewed
   const result = await transactionStore.importTransactions(
     [draft],
     `auto:${channel}:${Date.now()}`,

@@ -13,6 +13,18 @@ export class AutoAccountingWeb extends WebPlugin implements AutoAccountingPlugin
 
   async setDebugMode(): Promise<void> {}
 
+  async getReviewConsent() {
+    return { enabled: false, sms: false }
+  }
+
+  async setReviewConsent(): Promise<never> {
+    throw this.unimplemented('仅 Android 支持自动对账')
+  }
+
+  async scanRecentPayments(): Promise<never> {
+    throw this.unimplemented('仅 Android 支持自动对账')
+  }
+
   async getDiagnostics(): Promise<AccountingDiagnostics> {
     throw this.unimplemented('仅 Android 支持监听诊断')
   }

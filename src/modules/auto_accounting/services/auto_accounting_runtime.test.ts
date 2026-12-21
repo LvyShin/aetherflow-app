@@ -11,6 +11,8 @@ import {
 const mocks = vi.hoisted(() => ({
   settings: { enabled: true, channels: { wechat: true, sms: true } },
   getPendingEvents: vi.fn(),
+  getReviewConsent: vi.fn(),
+  scanRecentPayments: vi.fn(),
   finishEvent: vi.fn(),
   importTransactions: vi.fn(),
   addListener: vi.fn(),
@@ -38,6 +40,7 @@ describe('自动记账事件确认', () => {
     mocks.settings.enabled = true
     mocks.settings.channels.wechat = true
     mocks.getPendingEvents.mockResolvedValue({ events: [] })
+    mocks.getReviewConsent.mockResolvedValue({ enabled: false, sms: false })
     mocks.importTransactions.mockResolvedValue({ inserted: 1, duplicates: 0 })
     mocks.addListener.mockResolvedValue({ remove: vi.fn() })
     mocks.onResume.mockResolvedValue({ remove: vi.fn() })
@@ -64,8 +67,11 @@ describe('自动记账事件确认', () => {
     const resume = mocks.onResume.mock.calls[0][1]
     resume({ isActive: false })
     expect(mocks.getPendingEvents).toHaveBeenCalledTimes(1)
+    expect(mocks.getReviewConsent).toHaveBeenCalledTimes(1)
     resume({ isActive: true })
     expect(mocks.getPendingEvents).toHaveBeenCalledTimes(2)
+    expect(mocks.getReviewConsent).toHaveBeenCalledTimes(2)
+    expect(mocks.scanRecentPayments).not.toHaveBeenCalled()
   })
 
   it('单笔失败不丢弃后续短信，重试使用同一指纹并报告重复', async () => {

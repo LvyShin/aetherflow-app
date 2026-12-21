@@ -26,6 +26,7 @@ import com.getcapacitor.annotation.PermissionCallback;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.IOException;
 import java.util.Map;
 
 @CapacitorPlugin(
@@ -235,6 +236,66 @@ public class AutoAccountingPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getReviewConsent(PluginCall call) {
+        call.resolve(DevicePaymentReview.consent(getContext()));
+    }
+
+    @PluginMethod
+    public void setReviewConsent(PluginCall call) {
+        if (!Boolean.TRUE.equals(call.getBoolean("enabled"))) {
+            saveConsent(call, false, false);
+            return;
+        }
+        boolean sms = Boolean.TRUE.equals(call.getBoolean("sms"));
+        String scope = sms
+            ? "读取短信权限涵盖整个收件箱，仅筛选服务号码交易短信。通知仅核对待处理队列及当前通知栏中的支付通知。"
+            : "仅核对待处理队列及当前通知栏中的支付通知，不读取短信收件箱。";
+        // 系统可能合并授予短信权限；读取权限不是自动写账授权。
+        mainHandler.post(() -> new AlertDialog.Builder(getActivity())
+            .setTitle("在此设备开启自动对账补录？")
+            .setMessage("开启后、进入自动记账页或应用回到前台时，在本机核对前天零点至今的已开启来源。"
+                + scope + "可信且无冲突的漏记将直接写入账本，无需逐笔确认。同额疑似重复、无法确定的交易需人工核实。"
+                + "不上传、不修改已有流水。可随时关闭自动扫描，已补录流水不会撤销。")
+            .setNegativeButton("取消", (dialog, which) -> call.reject("已取消自动对账"))
+            .setOnCancelListener(dialog -> call.reject("已取消自动对账"))
+            .setPositiveButton("同意并自动补录", (dialog, which) -> {
+                if (sms && getPermissionState("smsHistory") != PermissionState.GRANTED) {
+                    requestPermissionForAlias("smsHistory", call, "autoReviewPermissionCallback");
+                } else {
+                    saveConsent(call, true, sms);
+                }
+            }).show());
+    }
+
+    @PermissionCallback
+    private void autoReviewPermissionCallback(PluginCall call) {
+        if (getPermissionState("smsHistory") != PermissionState.GRANTED) {
+            call.reject("未获读取短信权限，未开启自动对账。可关闭短信来源后仅开启通知对账。");
+            return;
+        }
+        saveConsent(call, true, true);
+    }
+
+    private void saveConsent(PluginCall call, boolean enabled, boolean sms) {
+        try {
+            call.resolve(DevicePaymentReview.save(getContext(), enabled, sms));
+        } catch (IOException | RuntimeException error) {
+            call.reject("未能保存本机对账授权，请重试");
+        }
+    }
+
+    @PluginMethod
+    public void scanRecentPayments(PluginCall call) {
+        getBridge().execute(() -> {
+            try {
+                call.resolve(DevicePaymentReview.scan(getContext(), call.getArray("channels", new JSArray())));
+            } catch (RuntimeException error) {
+                call.reject("本机对账不可用，请检查自动对账授权");
+            }
+        });
+    }
+
+    @PluginMethod
     public void reviewBankSms(PluginCall call) {
         // 即使 Android 将短信权限合并授予，也必须逐次获得用户确认。
         mainHandler.post(() -> new AlertDialog.Builder(getActivity())
@@ -259,7 +320,7 @@ public class AutoAccountingPlugin extends Plugin {
         }
         getBridge().execute(() -> {
             try {
-                call.resolve(BankSmsReconciliation.read(getContext().getContentResolver()));
+                call.resolve(BankSmsReconciliation.read(getContext().getContentResolver(), System.currentTimeMillis()));
             } catch (RuntimeException error) {
                 call.reject("系统无法读取短信，请检查权限或改用账单文件");
             }

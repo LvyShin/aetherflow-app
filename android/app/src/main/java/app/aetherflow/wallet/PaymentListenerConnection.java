@@ -42,6 +42,11 @@ final class PaymentListenerConnection {
         return active != null;
     }
 
+    /** 仅用于已获本机对账授权的通知栏读取，未连接时不主动发起连接。 */
+    static PaymentNotificationListener forReview(Context context) {
+        return granted(context) && DevicePaymentReview.consent(context).optBoolean("enabled") ? active : null;
+    }
+
     static boolean reconnecting() {
         return reconnecting;
     }

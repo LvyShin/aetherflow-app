@@ -80,16 +80,27 @@ public class PaymentNotificationListener extends NotificationListenerService {
         if (channel == null) {
             return;
         }
+        JSObject event = paymentEvent(sbn, channel, true);
+        if (event != null) AutoAccountingPlugin.emitPaymentEvent(getApplicationContext(), event);
+    }
 
+    // 通知栏回查与实时监听共用筛选和指纹，但回查不能重放回调、覆盖诊断或再次入队。
+    JSObject reviewNotification(StatusBarNotification sbn, java.util.Set<String> allowed) {
+        String channel = PACKAGE_CHANNELS.get(sbn.getPackageName());
+        if (channel == null || !allowed.contains(channel)) return null;
+        return paymentEvent(sbn, channel, false);
+    }
+
+    private JSObject paymentEvent(StatusBarNotification sbn, String channel, boolean live) {
         Notification notification = sbn.getNotification();
         if (sbn.isOngoing() || notification != null && (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
-            PaymentEventStore.filtered(this, channel, "summary");
-            return;
+            if (live) PaymentEventStore.filtered(this, channel, "summary");
+            return null;
         }
         Bundle extras = notification == null ? null : notification.extras;
         if (extras == null) {
-            PaymentEventStore.filtered(this, channel, "empty");
-            return;
+            if (live) PaymentEventStore.filtered(this, channel, "empty");
+            return null;
         }
 
         String title = safeText(extras.getCharSequence(Notification.EXTRA_TITLE));
@@ -106,26 +117,26 @@ public class PaymentNotificationListener extends NotificationListenerService {
             : safeText(latest.getCharSequence("text"));
 
         if (TextUtils.isEmpty(title) && TextUtils.isEmpty(text)) {
-            PaymentEventStore.filtered(this, channel, "empty");
-            return;
+            if (live) PaymentEventStore.filtered(this, channel, "empty");
+            return null;
         }
 
         // 过滤明显非交易类通知，降低误入账
         if (!PaymentSignals.acceptsNotification(channel, title, text)) {
-            PaymentEventStore.filtered(this, channel, "filtered");
-            return;
+            if (live) PaymentEventStore.filtered(this, channel, "filtered");
+            return null;
         }
 
         JSObject event = new JSObject();
         event.put("channel", channel);
-        event.put("packageName", packageName);
+        event.put("packageName", sbn.getPackageName());
         event.put("title", PaymentSignals.paymentLabel(channel, title));
         event.put("text", PaymentSignals.paymentLabel(channel, text));
         event.put("postedAt", sbn.getPostTime());
         // 继续使用系统通知键计算不透明指纹，避免混淆同一时刻的两笔独立支付。
         String key = sbn.getKey() + ":" + sbn.getPostTime() + ":" + title + ":" + text;
         event.put("eventId", "nl:" + UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)));
-        AutoAccountingPlugin.emitPaymentEvent(getApplicationContext(), event);
+        return event;
     }
 
     private static String safeText(CharSequence value) {
