@@ -283,6 +283,7 @@ async function openChannelSettings(channel: AutoAccountingChannel): Promise<void
 .page {
   display: grid;
   gap: 12px;
+  margin-top: 4px;
 }
 
 .hero-card,
