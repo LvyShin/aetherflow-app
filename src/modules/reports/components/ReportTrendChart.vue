@@ -4,18 +4,25 @@ import { formatCentsPlain } from '../../../shared/utils/money'
 import type { ReportTrendPoint } from '../models/report'
 import { buildTrendAxis } from '../services/trend_axis'
 
+type ChartPoint = ReportTrendPoint & { completed?: number }
+
 const props = defineProps<{
-  points: ReportTrendPoint[]
+  points: ChartPoint[]
   accent?: 'expense' | 'income'
+  title?: string
+  segments?: { completed: string; outstanding: string }
+  privacyMode?: boolean
 }>()
 
-const selected = ref<ReportTrendPoint>()
-const peak = computed(() => props.points.reduce<ReportTrendPoint | undefined>(
+const selected = ref<ChartPoint>()
+const peak = computed(() => props.points.reduce<ChartPoint | undefined>(
   (best, point) => !best || point.amount > best.amount ? point : best, undefined,
 ))
 const current = computed(() => selected.value ?? peak.value)
 const axis = computed(() => buildTrendAxis(peak.value?.amount ?? 0))
 const flowLabel = computed(() => props.accent === 'income' ? '收入' : '支出')
+const heading = computed(() => props.title ?? `${flowLabel.value}走势`)
+const amountText = (amount: number) => props.privacyMode ? '****' : formatCentsPlain(amount)
 const plot = ref<HTMLElement>()
 const scrollable = ref(false)
 let observer: ResizeObserver | undefined
@@ -42,42 +49,55 @@ onMounted(() => {
 })
 onBeforeUnmount(() => observer?.disconnect())
 watch(() => props.points, () => { selected.value = undefined })
-watch(() => props.points, layoutPlot, { flush: 'post' })
+watch([() => props.points, () => props.privacyMode], layoutPlot, { flush: 'post' })
 
 function pointLabel(point: ReportTrendPoint): string {
-  return props.points.length > 12 ? `${point.label}日` : point.label
+  return /^\d+$/.test(point.label) ? `${point.label}日` : point.label
+}
+
+function pointDescription(point: ChartPoint): string {
+  const total = `${pointLabel(point)}，${props.segments ? '合计' : flowLabel.value} ${amountText(point.amount)} 元`
+  if (!props.segments) return total
+  const completed = point.completed ?? 0
+  return `${total}，${props.segments.completed} ${amountText(completed)} 元，${props.segments.outstanding} ${amountText(point.amount - completed)} 元`
 }
 </script>
 
 <template>
   <section class="trend-card">
     <header>
-      <strong>{{ flowLabel }}走势</strong>
+      <strong>{{ heading }}</strong>
       <span v-if="current" aria-live="polite">
-        {{ selected ? '选中' : '峰值' }} ¥{{ formatCentsPlain(current.amount) }} · {{ pointLabel(current) }}
+        {{ selected ? '选中' : '峰值' }} ¥{{ amountText(current.amount) }} · {{ pointLabel(current) }}
       </span>
     </header>
+    <div v-if="segments && current" class="legend" aria-live="polite">
+      <span>{{ segments.completed }} ¥{{ amountText(current.completed ?? 0) }}</span>
+      <span>{{ segments.outstanding }} ¥{{ amountText(current.amount - (current.completed ?? 0)) }}</span>
+    </div>
     <div class="axis-caption">
-      <span>{{ flowLabel }}金额（元）</span>
+      <span>{{ segments ? '金额（元）· 点按柱条查看分项' : `${flowLabel}金额（元）` }}</span>
       <span v-if="scrollable">左右滑动查看更多</span>
     </div>
     <div class="chart">
       <div class="axis" aria-hidden="true">
-        <span v-for="tick in axis.ticks" :key="tick">{{ tick }}</span>
+        <span v-for="tick in axis.ticks" :key="tick">{{ privacyMode ? '' : tick }}</span>
       </div>
-      <div ref="plot" class="plot" role="group" :aria-label="`${flowLabel}走势柱状图`">
+      <div ref="plot" class="plot" role="group" :aria-label="`${heading}柱状图`">
         <div class="bars" :class="accent" :style="{ '--step': `${100 / (axis.ticks.length - 1)}%` }">
           <button
             v-for="point in points"
             :key="point.key"
             type="button"
             :class="{ 'has-amount': point.amount > 0 }"
-            :aria-label="`${pointLabel(point)}，${flowLabel} ${formatCentsPlain(point.amount)} 元`"
+            :aria-label="pointDescription(point)"
             :aria-pressed="selected?.key === point.key"
             @click="selected = selected?.key === point.key ? undefined : point"
           >
-            <b>¥{{ formatCentsPlain(point.amount) }}</b>
-            <i :style="{ height: `${point.amount / axis.max * 100}%` }" />
+            <b>¥{{ amountText(point.amount) }}</b>
+            <i :style="{ height: `${point.amount / axis.max * 100}%` }">
+              <span v-if="segments && point.amount" :style="{ height: `${(point.completed ?? 0) / point.amount * 100}%` }" />
+            </i>
             <small>{{ pointLabel(point) }}</small>
           </button>
         </div>
@@ -100,6 +120,7 @@ function pointLabel(point: ReportTrendPoint): string {
 
 header, .axis-caption {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
@@ -113,6 +134,25 @@ header span, .axis-caption {
   color: var(--muted);
   font-size: 0.64rem;
 }
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: .72rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.legend span::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border-radius: 3px;
+  background: var(--primary);
+}
+.legend span:first-child::before, .bars i span { background: var(--income); }
 
 .chart {
   --plot-height: 144px;
@@ -183,11 +223,15 @@ header span, .axis-caption {
 .bars .has-amount b { color: var(--text); }
 
 .bars i {
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
   flex: none;
   width: min(70%, 26px);
   border-radius: 5px 5px 0 0;
   background: var(--bar-color);
 }
+.bars i span { width: 100%; }
 
 .bars button[aria-pressed="true"] {
   background: color-mix(in srgb, var(--bar-color) 14%, transparent);

@@ -25,6 +25,8 @@ export interface TransactionEntity {
 export interface TransactionView extends TransactionEntity {
   /** 仅在该流水是还款时指向对应的借款本金流水。 */
   loanId?: string | null
+  /** 随礼原单的还礼标记，不代表额外收支。 */
+  giftReturned?: boolean
   accountName: string
   categoryName: string
   categoryIcon: string
@@ -47,6 +49,8 @@ export interface TransactionDraft {
   vehicleId?: string | null
   externalId?: string | null
   importBatchId?: string | null
+  /** 仅用于新增随礼，后续通过独立操作切换。 */
+  giftReturned?: boolean
   /** 仅用于自动入账时关联同一交易的多个来源。 */
   paymentReceipt?: PaymentReceipt
 }

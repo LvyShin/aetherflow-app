@@ -1,5 +1,6 @@
 import type { TransactionView } from '../../transactions/models/transaction'
 import { bookKind, type BookKind } from '../../transactions/services/personal_ledger'
+import type { ReportTrendPoint } from '../models/report'
 
 export interface PersonalItem {
   transaction: TransactionView
@@ -41,9 +42,23 @@ export interface PersonalFilter {
   state: 'all' | 'open' | 'settled'
 }
 
+function trendPoint(year: number, month?: number): ReportTrendPoint & { completed: number } {
+  return {
+    key: month === undefined ? String(year) : `${year}-${month + 1}`,
+    label: month === undefined ? `${year}年` : `${month + 1}月`,
+    timestamp: new Date(year, month ?? 0, 1).getTime(),
+    amount: 0,
+    completed: 0,
+  }
+}
+
 // 按本金发生年份统计借贷，跨年的还款始终计入原借款；不能先按当前报表月份截断流水。
 export function personalSummary(items: PersonalItem[], filter: PersonalFilter) {
   const groups = new Map<number, { year: number; items: PersonalItem[]; total: number; paid: number }>()
+  const points = new Map<number, ReturnType<typeof trendPoint>>()
+  if (filter.year !== null) {
+    for (let month = 0; month < 12; month++) points.set(month, trendPoint(filter.year, month))
+  }
   let total = 0
   let paid = 0
   let count = 0
@@ -51,8 +66,17 @@ export function personalSummary(items: PersonalItem[], filter: PersonalFilter) {
   for (const item of items) {
     if (filter.year !== null && item.year !== filter.year) continue
     if (filter.person && item.transaction.merchant !== filter.person) continue
-    if (filter.state === 'open' && !item.remaining) continue
-    if (filter.state === 'settled' && item.remaining) continue
+    // 随礼按原单金额分组，标签不产生新的现金流；借贷按实际核销金额拆分。
+    const gift = item.kind === 'giftIn' || item.kind === 'giftOut'
+    const completed = gift ? (item.transaction.giftReturned ? item.transaction.amount : 0) : item.paid
+    const settled = completed === item.transaction.amount
+    if (filter.state === 'open' && settled) continue
+    if (filter.state === 'settled' && !settled) continue
+    const key = filter.year === null ? item.year : new Date(item.transaction.transactedAt).getMonth()
+    const point = points.get(key) ?? trendPoint(item.year)
+    point.amount += item.transaction.amount
+    point.completed += completed
+    points.set(key, point)
     const group = groups.get(item.year) ?? { year: item.year, items: [], total: 0, paid: 0 }
     group.items.push(item)
     group.total += item.transaction.amount
@@ -63,5 +87,6 @@ export function personalSummary(items: PersonalItem[], filter: PersonalFilter) {
     count++
     people.add(item.transaction.merchant)
   }
-  return { years: [...groups.values()], total, paid, remaining: total - paid, count, people: people.size }
+  const trend = count ? [...points.values()].sort((a, b) => a.timestamp - b.timestamp) : []
+  return { years: [...groups.values()], trend, total, paid, remaining: total - paid, count, people: people.size }
 }

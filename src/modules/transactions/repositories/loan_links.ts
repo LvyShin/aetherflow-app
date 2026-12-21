@@ -2,7 +2,7 @@ import type { SqliteDatabase } from '../../../database/sqlite/sqlite_database'
 import type { TransactionDraft } from '../models/transaction'
 import { bookKind, localDay, repaymentError, type LedgerRow } from '../services/personal_ledger'
 
-function paymentRow(db: SqliteDatabase, draft: TransactionDraft): LedgerRow {
+function draftRow(db: SqliteDatabase, draft: TransactionDraft): LedgerRow {
   const primaryCategoryId = db.scalar<string>(
     'SELECT COALESCE(parent_id, id) AS value FROM categories WHERE id = ?', [draft.categoryId],
   )
@@ -21,10 +21,15 @@ function readRow(db: SqliteDatabase, id: string): LedgerRow {
   return row
 }
 
+export function isGiftTransaction(db: SqliteDatabase, transaction: TransactionDraft | string): boolean {
+  const kind = bookKind(typeof transaction === 'string' ? readRow(db, transaction) : draftRow(db, transaction))
+  return kind === 'giftIn' || kind === 'giftOut'
+}
+
 // 在写入前同步读取最新余额，避免两个窗口使用同一个旧余额重复核销。
 export function checkRepayment(db: SqliteDatabase, loanId: string, payment: TransactionDraft | string, editId = ''): void {
   const loan = readRow(db, loanId)
-  const row = typeof payment === 'string' ? readRow(db, payment) : paymentRow(db, payment)
+  const row = typeof payment === 'string' ? readRow(db, payment) : draftRow(db, payment)
   const paid = db.scalar<number>(
     `SELECT COALESCE(SUM(amount), 0) AS value FROM transactions
      WHERE loan_id = ? AND is_deleted = 0 AND id <> ?`, [loanId, editId],
@@ -44,7 +49,7 @@ export function checkLoanEdit(db: SqliteDatabase, id: string, draft: Transaction
      WHERE loan_id = ? AND is_deleted = 0 GROUP BY loan_id`, [id],
   )
   if (!paid) return
-  const loan = paymentRow(db, draft)
+  const loan = draftRow(db, draft)
   if (bookKind(loan) !== bookKind(readRow(db, id))) throw new Error('请先解除还款关联，再修改借款分类或方向')
   if (loan.amount < paid.total) throw new Error('借款本金不能少于已还金额')
   if (localDay(loan.transactedAt) > localDay(paid.first)) throw new Error('借款日期不能晚于首次还款日期')

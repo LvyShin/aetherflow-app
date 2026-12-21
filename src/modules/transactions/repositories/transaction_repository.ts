@@ -13,6 +13,7 @@ export interface TransactionRepository {
   listTransactions(): Promise<TransactionView[]>
   createTransaction(draft: TransactionDraft, loanId?: string): Promise<string>
   setRepaymentLoan(id: string, loanId: string | null): Promise<void>
+  setGiftReturned(id: string, returned: boolean): Promise<void>
   importTransactions(drafts: TransactionDraft[], batchId: string): Promise<TransactionImportResult>
   updateTransaction(id: string, draft: TransactionDraft): Promise<void>
   deleteTransaction(id: string): Promise<void>

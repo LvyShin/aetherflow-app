@@ -8,6 +8,7 @@ import { useTransactionDetailStore } from '../../transactions/stores/use_transac
 import { useTransactionEditorStore } from '../../transactions/stores/use_transaction_editor_store'
 import { useTransactionStore } from '../../transactions/stores/use_transaction_store'
 import PersonalEntrySheet from '../components/PersonalEntrySheet.vue'
+import ReportTrendChart from '../components/ReportTrendChart.vue'
 import { personalItems, personalSummary, type PersonalFilter, type PersonalItem } from '../services/personal_report'
 
 const props = defineProps<{ loans: boolean }>()
@@ -18,12 +19,14 @@ const tabs = computed<BookKind[]>(() => props.loans ? ['lend', 'borrow'] : ['gif
 const kind = ref<BookKind>(tabs.value[0]!)
 const filter = reactive<PersonalFilter>({ person: '', year: null, state: 'all' })
 const entry = ref<{ kind: PersonalEntry; loan?: PersonalItem } | null>(null)
-const paidLabel = computed(() => kind.value === 'lend' ? '已收回' : '已归还')
-const dueLabel = computed(() => kind.value === 'lend' ? '待收回' : '待归还')
+const markingId = ref('')
+const paidLabel = computed(() => !props.loans ? '已还礼' : kind.value === 'lend' ? '已收回' : '已归还')
+const dueLabel = computed(() => !props.loans ? '未还礼' : kind.value === 'lend' ? '待收回' : '待归还')
 const items = computed(() => personalItems(store.transactions, props.loans))
 const people = computed(() => [...new Set(items.value.map((item) => item.transaction.merchant))].sort((a, b) => a.localeCompare(b, 'zh-CN')))
 const years = computed(() => [...new Set(items.value.map((item) => item.year))])
 const summary = computed(() => personalSummary(items.value.filter((item) => item.kind === kind.value), filter))
+const chartPeriod = computed(() => filter.year === null ? '年度对比' : `${filter.year} 年按月汇总`)
 const money = (cents: number) => `¥${store.displayAmount(cents)}`
 
 onMounted(() => void store.initialize())
@@ -46,6 +49,18 @@ function saved(): void {
   if (!entry.value?.loan) resetFilters()
   else filter.state = 'all'
   entry.value = null
+}
+
+async function toggleGift(row: TransactionView): Promise<void> {
+  if (markingId.value) return
+  markingId.value = row.id
+  try {
+    await store.setGiftReturned(row.id, !row.giftReturned)
+  } catch (error) {
+    window.alert(error instanceof Error ? error.message : '还礼状态保存失败')
+  } finally {
+    markingId.value = ''
+  }
 }
 
 async function unlink(row: TransactionView): Promise<void> {
@@ -102,14 +117,17 @@ function edit(row: TransactionView): void {
         <option value="">全部对象</option>
         <option v-for="name in people" :key="name" :value="name">{{ name }}</option>
       </select>
-      <select v-if="loans" v-model="filter.state" aria-label="结清状态">
+      <select v-model="filter.state" :aria-label="loans ? '结清状态' : '还礼状态'">
         <option value="all">全部状态</option>
-        <option value="open">未结清</option>
-        <option value="settled">已结清</option>
+        <option value="open">{{ loans ? '未结清' : dueLabel }}</option>
+        <option value="settled">{{ loans ? '已结清' : paidLabel }}</option>
       </select>
     </div>
-    <p class="hint" v-if="loans">按借款年份分组，含跨年还款。仅统计「借出」「借入」，不含信用卡套现。已记过的还款可直接关联。</p>
-    <p class="hint" v-else>送礼统计「人情社交」支出，收礼统计「收红包 › 节日礼金」收入。往来对象取自流水的商户栏。</p>
+    <p class="hint" v-if="loans">按本金发生年月汇总，分次、跨年还款都计入原借款，显示当前进度。已记过的还款可直接关联。不含信用卡套现。</p>
+    <p class="hint" v-else>
+      {{ kind === 'giftOut' ? '送礼统计「人情社交」支出，标记对方是否还礼。' : '收礼统计「收红包 › 节日礼金」收入，标记自己是否还礼。' }}
+      点击标签切换状态，按原单金额汇总，不新增收支。往来对象取自商户栏。
+    </p>
     <p v-if="store.error" role="alert">{{ store.error }}</p>
     <p v-else-if="store.loading" class="empty">正在读取账本…</p>
     <div v-else-if="!summary.count" class="empty">
@@ -118,6 +136,11 @@ function edit(row: TransactionView): void {
       <button v-if="filter.person || filter.year || filter.state !== 'all'" @click="resetFilters">清除筛选</button>
       <span v-else>点击右上角「记{{ entryTypes[kind].label }}」开始记录</span>
     </div>
+    <ReportTrendChart v-else
+      :title="`${entryTypes[kind].label} · ${chartPeriod}`"
+      :points="summary.trend" :privacy-mode="store.privacyMode"
+      :segments="{ completed: paidLabel, outstanding: dueLabel }"
+    />
     <section v-for="group in summary.years" :key="group.year" class="year">
       <header>
         <strong>{{ group.year }} 年 · {{ group.items.length }} 笔</strong>
@@ -150,6 +173,12 @@ function edit(row: TransactionView): void {
             ＋ 记{{ kind === 'lend' ? '收回' : '归还' }} / 关联流水
           </button>
         </template>
+        <button v-else class="gift-tag" type="button"
+          :disabled="!!markingId" :aria-pressed="!!item.transaction.giftReturned"
+          :aria-label="`${item.transaction.merchant} · ${kind === 'giftOut' ? '对方' : '自己'}已还礼`"
+          @click="toggleGift(item.transaction)">
+          {{ markingId === item.transaction.id ? '保存中…' : item.transaction.giftReturned ? '✓ 已还礼' : '未还礼' }}
+        </button>
       </article>
     </section>
 
@@ -203,6 +232,11 @@ small { display: block; font-weight: 400; }
 .payment button { min-height: 36px; text-align: left; overflow-wrap: anywhere; }
 .payment button:last-child { white-space: nowrap; font-weight: 400; }
 .pay { width: 100%; margin-top: 8px; padding: 10px; }
+.gift-tag {
+  margin-top: 8px; min-height: 36px; padding: 6px 14px; border-radius: 18px;
+  color: var(--primary); background: var(--primary-soft); font-size: .75rem;
+}
+.gift-tag[aria-pressed="true"] { color: var(--income); background: color-mix(in srgb, var(--income) 12%, var(--surface)); }
 .empty { display: grid; justify-items: center; gap: 10px; padding-block: 34px; }
 .empty svg { color: var(--muted); }
 [role="alert"] { color: var(--danger); }

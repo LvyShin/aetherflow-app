@@ -14,6 +14,7 @@ export const TRANSACTION_SCHEMA_SQL = `
     external_id TEXT,
     import_batch_id TEXT,
     loan_id TEXT REFERENCES transactions(id),
+    gift_returned INTEGER NOT NULL DEFAULT 0 CHECK (gift_returned IN (0, 1)),
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     version INTEGER DEFAULT 1,

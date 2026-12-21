@@ -15,6 +15,7 @@ const person = ref(props.loan?.transaction.merchant ?? '')
 const amount = ref('')
 const date = ref(localDay(Date.now()))
 const remark = ref('')
+const giftReturned = ref(false)
 const saving = ref(false)
 const error = ref('')
 const linking = ref(false)
@@ -54,6 +55,7 @@ async function submit(): Promise<void> {
       await store.createTransaction({
         accountId: accountId.value, amount: cents, merchant: person.value, remark: remark.value,
         transactedAt, categoryId: type.categoryId, flowType: type.flowType, sourceTag: '手动记账',
+        giftReturned: giftReturned.value,
       }, props.loan?.transaction.id)
     }
     emit('saved')
@@ -107,6 +109,12 @@ async function submit(): Promise<void> {
           </select></label>
         </div>
         <label>事由 / 备注<input v-model="remark" :placeholder="kind.startsWith('gift') ? '如婚礼、乔迁、生日' : '选填'" maxlength="120" /></label>
+        <label v-if="kind.startsWith('gift')">还礼状态
+          <select v-model="giftReturned">
+            <option :value="false">未还礼</option>
+            <option :value="true">{{ kind === 'giftOut' ? '对方' : '自己' }}已还礼</option>
+          </select>
+        </label>
         <p>保存后同步记入账本{{ type.flowType === 'INCOME' ? '收入' : '支出' }}。{{ loan ? '已记过账请选「关联已有流水」。' : '已有流水请直接修改原账单的分类。' }}</p>
       </template>
       <p v-if="error" role="alert">{{ error }}</p>

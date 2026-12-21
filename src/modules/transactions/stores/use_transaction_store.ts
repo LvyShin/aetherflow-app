@@ -104,6 +104,11 @@ export const useTransactionStore = defineStore('transactions', () => {
     await refreshTransactions()
   }
 
+  async function setGiftReturned(id: string, returned: boolean): Promise<void> {
+    await repository.setGiftReturned(id, returned)
+    await refreshTransactions()
+  }
+
   async function updateTransaction(id: string, draft: TransactionDraft): Promise<void> {
     await repository.updateTransaction(id, draft)
     await refreshTransactions()
@@ -206,6 +211,7 @@ export const useTransactionStore = defineStore('transactions', () => {
     initialize,
     createTransaction,
     setRepaymentLoan,
+    setGiftReturned,
     updateTransaction,
     importTransactions,
     reviewPayments,

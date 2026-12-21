@@ -22,7 +22,7 @@ import {
   type LedgerEvidence, type ReconciliationBatch, type ReconciliationReview,
 } from '../services/reconciliation'
 import { findPaymentMatch, recordPaymentReceipt } from './payment_receipts'
-import { checkLoanEdit, checkRepayment } from './loan_links'
+import { checkLoanEdit, checkRepayment, isGiftTransaction } from './loan_links'
 import type { TransactionRepository } from './transaction_repository'
 import { mapTransactionRow, type TransactionRow } from './transaction_row_mapper'
 
@@ -42,6 +42,7 @@ const TRANSACTION_SELECT_SQL = `
     t.external_id,
     t.import_batch_id,
     t.loan_id,
+    t.gift_returned,
     t.created_at,
     t.updated_at,
     t.version,
@@ -125,14 +126,17 @@ export class SqliteTransactionRepository implements TransactionRepository {
   async createTransaction(draft: TransactionDraft, loanId?: string): Promise<string> {
     const transaction = normalizeTransactionDraft(draft)
     if (loanId) checkRepayment(this.getDatabase(), loanId, transaction)
+    if (transaction.giftReturned && !isGiftTransaction(this.getDatabase(), transaction)) {
+      throw new Error('仅随礼流水可标记还礼')
+    }
     const now = Date.now()
     const id = crypto.randomUUID()
     this.getDatabase().run(
       `INSERT INTO transactions (
         id, account_id, category_id, amount, flow_type, transacted_at,
         merchant, remark, source_tag, is_vehicle_expense, vehicle_id,
-        external_id, import_batch_id, loan_id, created_at, updated_at, version, is_deleted
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0)`,
+        external_id, import_batch_id, loan_id, gift_returned, created_at, updated_at, version, is_deleted
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0)`,
       [
         id,
         transaction.accountId,
@@ -148,6 +152,7 @@ export class SqliteTransactionRepository implements TransactionRepository {
         transaction.externalId ?? null,
         transaction.importBatchId ?? null,
         loanId || null,
+        transaction.giftReturned ? 1 : 0,
         now,
         now,
       ],
@@ -162,6 +167,16 @@ export class SqliteTransactionRepository implements TransactionRepository {
     db.run(
       `UPDATE transactions SET loan_id = ?, updated_at = ?, version = version + 1
        WHERE id = ? AND is_deleted = 0`, [loanId, Date.now(), id],
+    )
+    await this.persist()
+  }
+
+  async setGiftReturned(id: string, returned: boolean): Promise<void> {
+    const db = this.getDatabase()
+    if (!isGiftTransaction(db, id)) throw new Error('仅随礼流水可标记还礼')
+    db.run(
+      `UPDATE transactions SET gift_returned = ?, updated_at = ?, version = version + 1
+       WHERE id = ? AND is_deleted = 0`, [returned ? 1 : 0, Date.now(), id],
     )
     await this.persist()
   }
@@ -266,10 +281,13 @@ export class SqliteTransactionRepository implements TransactionRepository {
   async updateTransaction(id: string, draft: TransactionDraft): Promise<void> {
     const transaction = normalizeTransactionDraft(draft)
     checkLoanEdit(this.getDatabase(), id, transaction)
+    // 普通编辑保留原标签；改为非随礼或收送方向变化时清除。
+    const giftFlow = isGiftTransaction(this.getDatabase(), transaction) ? transaction.flowType : null
     this.getDatabase().run(
       `UPDATE transactions
        SET account_id = ?, category_id = ?, amount = ?, flow_type = ?,
            transacted_at = ?, merchant = ?, remark = ?, source_tag = ?,
+           gift_returned = CASE WHEN flow_type = ? THEN gift_returned ELSE 0 END,
            is_vehicle_expense = ?, vehicle_id = ?, updated_at = ?, version = version + 1
        WHERE id = ? AND is_deleted = 0`,
       [
@@ -281,6 +299,7 @@ export class SqliteTransactionRepository implements TransactionRepository {
         transaction.merchant,
         transaction.remark,
         transaction.sourceTag,
+        giftFlow,
         transaction.isVehicleExpense ? 1 : 0,
         transaction.vehicleId ?? null,
         Date.now(),
@@ -386,9 +405,11 @@ export class SqliteTransactionRepository implements TransactionRepository {
     }
     if (!names.has('loan_id')) {
       database.execute('ALTER TABLE transactions ADD COLUMN loan_id TEXT REFERENCES transactions(id)')
-      return true
     }
-    return false
+    if (!names.has('gift_returned')) {
+      database.execute('ALTER TABLE transactions ADD COLUMN gift_returned INTEGER NOT NULL DEFAULT 0 CHECK (gift_returned IN (0, 1))')
+    }
+    return ['external_id', 'import_batch_id', 'loan_id', 'gift_returned'].some((name) => !names.has(name))
   }
 
   private cleanupLegacyDemoTransactions(database: SqliteDatabase): boolean {
