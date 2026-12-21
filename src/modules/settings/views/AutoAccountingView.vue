@@ -55,16 +55,10 @@ function channelLabel(id: string): string {
   return AUTO_ACCOUNTING_CHANNELS.find((channel) => channel.id === id)?.label ?? '未知来源'
 }
 
-const sourceRows = computed(() => {
-  const sources = state.value?.sources ?? []
-  return AUTO_ACCOUNTING_CHANNELS.flatMap(({ id, label }) => {
-    const local = sources.find(row => row.channel === id && !row.otherProfile)
-    const other = sources.find(row => row.channel === id && row.otherProfile)
-    const rows = [{ label, data: local }]
-    if (other) rows.push({ label: `${label}（分身或其他空间）`, data: other })
-    return rows
-  })
-})
+const sourceRows = computed(() => AUTO_ACCOUNTING_CHANNELS.map(({ id, label }) => ({
+  label,
+  data: state.value?.sources?.find(row => row.channel === id),
+})))
 
 let permissionTimer: ReturnType<typeof setInterval> | null = null
 
@@ -185,7 +179,7 @@ async function openChannelSettings(channel: AutoAccountingChannel): Promise<void
           <p v-if="autoAccounting.channels.sms && !state.smsPermission" role="alert">短信来源已开启，但未授权接收短信。</p>
           <p v-if="state.overflowAt" role="alert">{{ timeFormat.format(state.overflowAt) }} 队列曾满，部分事件未处理，请核对账单。</p>
           <template v-if="state.blockedChannels?.length">
-            <p role="status">以下主应用的系统通知已关闭，点击应用名设置。短信不受影响。</p>
+            <p role="status">以下应用的系统通知已关闭，点击应用名设置。短信不受影响。</p>
             <div class="channel-actions">
               <button v-for="id in state.blockedChannels" :key="id" class="action" type="button"
                 @click="openChannelSettings(id)">
@@ -224,7 +218,7 @@ async function openChannelSettings(channel: AutoAccountingChannel): Promise<void
             <summary>近三天处理结果 · {{ state.recentResults.length }} 条</summary>
             <p>按处理顺序显示最近 50 条，时间为通知发布或短信发送时间，不代表交易时间。仅含已处理完的交易候选。</p>
             <div v-for="(row, index) in state.recentResults" :key="index" class="source-status">
-              <strong>{{ timeFormat.format(row.at) }} · {{ channelLabel(row.channel) }}{{ row.otherProfile ? '（分身或其他空间）' : '' }}</strong>
+              <strong>{{ timeFormat.format(row.at) }} · {{ channelLabel(row.channel) }}</strong>
               <p>{{ outcomes[row.outcome] }}</p>
             </div>
           </details>
@@ -233,7 +227,7 @@ async function openChannelSettings(channel: AutoAccountingChannel): Promise<void
             重试待处理事件（{{ state.pendingCount }}）
           </button>
           <button class="action" type="button" :disabled="busy" @click="runAction('samples')">检查各来源解析样例</button>
-          <p>样例不生成账单。分来源记录仅显示最近回调和最近交易候选的处理结果，不展示原文。分身需系统允许跨空间回调。</p>
+          <p>样例不生成账单。分来源记录仅显示最近回调和最近交易候选的处理结果，不展示原文。</p>
         </div>
       </section>
       <p class="section-label">系统权限</p>

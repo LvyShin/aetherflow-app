@@ -22,12 +22,59 @@ public final class PaymentEventStore {
     private static final String PREFS = "aetherflow_auto_accounting";
     private static final String KEY_EVENTS = "pending_payment_events";
     private static final String KEY_RESULTS = "recent_payment_results";
+    private static final String KEY_UNIFIED = "channel_only_diagnostics";
     private static final int MAX_EVENTS = 50;
 
     private PaymentEventStore() {}
 
-    private static SharedPreferences prefs(Context context) {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    private static synchronized SharedPreferences prefs(Context context) {
+        SharedPreferences store = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (!store.getBoolean(KEY_UNIFIED, false)) migrateChannels(store);
+        return store;
+    }
+
+    /** 旧版分空间的回调和交易候选各自取最新一条，不修改支付指纹和账本。 */
+    private static void migrateChannels(SharedPreferences store) {
+        SharedPreferences.Editor editor = store.edit();
+        for (String channel : channels()) {
+            String key = source(channel);
+            String local = key + "local.";
+            String other = key + "other.";
+            String signal = store.getLong(other + "at", 0) > store.getLong(local + "at", 0) ? other : local;
+            String capture = store.getLong(other + "capturedAt", 0) > store.getLong(local + "capturedAt", 0) ? other : local;
+            if (store.contains(signal + "at")) {
+                editor.putLong(key + "at", store.getLong(signal + "at", 0))
+                    .putString(key + "reason", store.getString(signal + "reason", "none"));
+            }
+            if (store.contains(capture + "capturedAt")) {
+                editor.putLong(key + "capturedAt", store.getLong(capture + "capturedAt", 0))
+                    .putString(key + "lastId", store.getString(capture + "lastId", ""))
+                    .putString(key + "outcome", store.getString(capture + "outcome", "none"));
+            }
+            for (String field : new String[]{"at", "reason", "capturedAt", "lastId", "outcome"}) {
+                editor.remove(local + field).remove(other + field);
+            }
+        }
+        for (String key : new String[]{KEY_EVENTS, KEY_RESULTS}) {
+            if (!store.contains(key)) continue;
+            try {
+                JSONArray rows = new JSONArray(store.getString(key, "[]"));
+                for (int i = 0; i < rows.length(); i++) {
+                    JSONObject row = rows.optJSONObject(i);
+                    if (row == null) continue;
+                    row.remove("otherProfile");
+                    if (KEY_EVENTS.equals(key) && "wechat".equals(row.optString("channel"))) {
+                        for (String field : new String[]{"title", "text"}) {
+                            row.put(field, PaymentSignals.paymentLabel("wechat", row.optString(field)));
+                        }
+                    }
+                }
+                editor.putString(key, rows.toString());
+            } catch (JSONException error) {
+                Log.w(TAG, "跳过格式异常的旧记录，保留原始队列");
+            }
+        }
+        editor.putBoolean(KEY_UNIFIED, true).apply();
     }
 
     public static synchronized JSONArray pending(Context context) {
@@ -40,13 +87,19 @@ public final class PaymentEventStore {
     }
 
     // 诊断信息只保存来源、时间和状态码，不保留短信号码、通知标题和正文。
-    private static String source(String channel, boolean otherProfile) {
-        return "source." + channel + (otherProfile ? ".other." : ".local.");
+    private static List<String> channels() {
+        List<String> channels = new ArrayList<>(PaymentNotificationListener.PRIMARY_PACKAGES.keySet());
+        channels.add("sms");
+        return channels;
     }
 
-    private static SharedPreferences.Editor signal(Context context, String channel, String reason, boolean otherProfile) {
+    private static String source(String channel) {
+        return "source." + channel + ".";
+    }
+
+    private static SharedPreferences.Editor signal(Context context, String channel, String reason) {
         String prefix = "sms".equals(channel) ? "sms" : "notification";
-        String key = source(channel, otherProfile);
+        String key = source(channel);
         long now = System.currentTimeMillis();
         return prefs(context).edit()
             .putLong(key + "at", now)
@@ -56,8 +109,8 @@ public final class PaymentEventStore {
             .putString(prefix + "Reason", reason);
     }
 
-    static synchronized void filtered(Context context, String channel, String reason, boolean otherProfile) {
-        signal(context, channel, reason, otherProfile).apply();
+    static synchronized void filtered(Context context, String channel, String reason) {
+        signal(context, channel, reason).apply();
     }
 
     /** 仅留最近三天内的处理结果，不记录聊天、短信原文、金额或事件标识。 */
@@ -69,7 +122,6 @@ public final class PaymentEventStore {
             JSObject row = new JSObject();
             row.put("at", event.optLong("postedAt"));
             row.put("channel", event.optString("channel"));
-            row.put("otherProfile", event.optBoolean("otherProfile"));
             row.put("outcome", outcome);
             rows.put(row);
         }
@@ -91,13 +143,12 @@ public final class PaymentEventStore {
     static synchronized void append(Context context, JSObject event) {
         JSONArray events = pending(context);
         String channel = event.optString("channel", "unknown");
-        boolean otherProfile = event.optBoolean("otherProfile");
-        String key = source(channel, otherProfile);
-        SharedPreferences.Editor editor = signal(context, channel, "captured", otherProfile);
+        String key = source(channel);
+        SharedPreferences.Editor editor = signal(context, channel, "captured");
         while (events.length() >= MAX_EVENTS) {
             JSONObject removed = events.optJSONObject(0);
             if (removed != null) {
-                String lostKey = source(removed.optString("channel"), removed.optBoolean("otherProfile"));
+                String lostKey = source(removed.optString("channel"));
                 if (removed.optString("eventId").equals(prefs(context).getString(lostKey + "lastId", ""))) {
                     editor.putString(lostKey + "outcome", "evicted");
                 }
@@ -134,7 +185,7 @@ public final class PaymentEventStore {
             if (id.equals(store.getString("lastId", ""))) {
                 editor.putString("outcome", outcome);
             }
-            String key = source(event.optString("channel"), event.optBoolean("otherProfile"));
+            String key = source(event.optString("channel"));
             if (id.equals(store.getString(key + "lastId", ""))) {
                 editor.putString(key + "outcome", outcome);
             }
@@ -159,21 +210,16 @@ public final class PaymentEventStore {
         result.put("overflowAt", store.getLong("overflowAt", 0));
         result.put("recentResults", recentResults(store, null, null));
         JSArray sources = new JSArray();
-        List<String> channels = new ArrayList<>(PaymentNotificationListener.PRIMARY_PACKAGES.keySet());
-        channels.add("sms");
-        for (String channel : channels) {
-            for (boolean other : new boolean[]{false, true}) {
-                String key = source(channel, other);
-                if (!store.contains(key + "at")) continue;
-                JSObject row = new JSObject();
-                row.put("channel", channel);
-                row.put("otherProfile", other);
-                row.put("at", store.getLong(key + "at", 0));
-                row.put("reason", store.getString(key + "reason", "none"));
-                row.put("capturedAt", store.getLong(key + "capturedAt", 0));
-                row.put("outcome", store.getString(key + "outcome", "none"));
-                sources.put(row);
-            }
+        for (String channel : channels()) {
+            String key = source(channel);
+            if (!store.contains(key + "at")) continue;
+            JSObject row = new JSObject();
+            row.put("channel", channel);
+            row.put("at", store.getLong(key + "at", 0));
+            row.put("reason", store.getString(key + "reason", "none"));
+            row.put("capturedAt", store.getLong(key + "capturedAt", 0));
+            row.put("outcome", store.getString(key + "outcome", "none"));
+            sources.put(row);
         }
         result.put("sources", sources);
         return result;

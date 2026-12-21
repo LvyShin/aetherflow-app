@@ -5,7 +5,6 @@ import android.app.Person;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Parcelable;
-import android.os.Process;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.text.TextUtils;
@@ -82,15 +81,14 @@ public class PaymentNotificationListener extends NotificationListenerService {
             return;
         }
 
-        boolean otherProfile = !Process.myUserHandle().equals(sbn.getUser());
         Notification notification = sbn.getNotification();
         if (sbn.isOngoing() || notification != null && (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
-            PaymentEventStore.filtered(this, channel, "summary", otherProfile);
+            PaymentEventStore.filtered(this, channel, "summary");
             return;
         }
         Bundle extras = notification == null ? null : notification.extras;
         if (extras == null) {
-            PaymentEventStore.filtered(this, channel, "empty", otherProfile);
+            PaymentEventStore.filtered(this, channel, "empty");
             return;
         }
 
@@ -108,23 +106,23 @@ public class PaymentNotificationListener extends NotificationListenerService {
             : safeText(latest.getCharSequence("text"));
 
         if (TextUtils.isEmpty(title) && TextUtils.isEmpty(text)) {
-            PaymentEventStore.filtered(this, channel, "empty", otherProfile);
+            PaymentEventStore.filtered(this, channel, "empty");
             return;
         }
 
         // 过滤明显非交易类通知，降低误入账
         if (!PaymentSignals.acceptsNotification(channel, title, text)) {
-            PaymentEventStore.filtered(this, channel, "filtered", otherProfile);
+            PaymentEventStore.filtered(this, channel, "filtered");
             return;
         }
 
         JSObject event = new JSObject();
         event.put("channel", channel);
-        event.put("otherProfile", otherProfile);
         event.put("packageName", packageName);
-        event.put("title", title);
-        event.put("text", text);
+        event.put("title", PaymentSignals.paymentLabel(channel, title));
+        event.put("text", PaymentSignals.paymentLabel(channel, text));
         event.put("postedAt", sbn.getPostTime());
+        // 继续使用系统通知键计算不透明指纹，避免混淆同一时刻的两笔独立支付。
         String key = sbn.getKey() + ":" + sbn.getPostTime() + ":" + title + ":" + text;
         event.put("eventId", "nl:" + UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)));
         AutoAccountingPlugin.emitPaymentEvent(getApplicationContext(), event);

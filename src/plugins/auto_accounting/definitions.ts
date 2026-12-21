@@ -40,7 +40,6 @@ export interface PaymentSample {
 
 export interface SourceDiagnostic {
   channel: AutoAccountingChannel
-  otherProfile: boolean
   at: number
   reason: SignalReason
   capturedAt: number
@@ -63,7 +62,7 @@ export interface AccountingDiagnostics {
   outcome: PaymentOutcome | 'none' | 'pending'
   pendingCount: number
   sources: SourceDiagnostic[]
-  recentResults: Pick<SourceDiagnostic, 'at' | 'channel' | 'otherProfile' | 'outcome'>[]
+  recentResults: Pick<SourceDiagnostic, 'at' | 'channel' | 'outcome'>[]
   overflowAt: number
 }
 
