@@ -7,8 +7,9 @@ import type {
   VehiclePeriodMode,
 } from '../models/vehicle'
 import { calculateAverageConsumption } from './automotive_engine'
+import { expenseLabel, transportId } from './vehicle_expense'
 
-type Expense = Pick<TransactionView, 'vehicleId' | 'transactedAt' | 'amount' | 'primaryCategoryName' | 'categoryName'>
+type Expense = Pick<TransactionView, 'vehicleId' | 'transactedAt' | 'amount' | 'subcategoryName'>
 
 export function buildVehicleCostSummary(input: {
   transactions: TransactionView[]
@@ -32,10 +33,17 @@ export function buildVehicleCostSummary(input: {
   )
   // 车主统计以记录为准，已联动到收支账本的同一笔费用不再叠加。
   const linked = new Set([...vehicleFuelLogs, ...maintenance].map((log) => log.transactionId).filter(Boolean))
-  const expenses = input.transactions.filter((row) =>
-    row.isVehicleExpense && row.flowType === 'EXPENSE' && !linked.has(row.id) &&
-    (scopedVehicleId === null || row.vehicleId === scopedVehicleId),
-  )
+  // 历史账单没有车主标记。只在唯一载具时推断归属，多车时留在全部载具下供用户指定。
+  const ids = Object.keys(input.vehicleNames ?? {})
+  const onlyVehicle = ids.length === 1 ? ids[0] : null
+  const expenses: TransactionView[] = []
+  for (const row of input.transactions) {
+    if (row.flowType !== 'EXPENSE' || linked.has(row.id)) continue
+    if (!row.isVehicleExpense && row.primaryCategoryId !== transportId) continue
+    const vehicleId = row.vehicleId ?? onlyVehicle
+    if (scopedVehicleId !== null && vehicleId !== scopedVehicleId) continue
+    expenses.push(row.vehicleId === vehicleId ? row : { ...row, vehicleId })
+  }
   // 旧版 AI 维保没有保存流水 ID，仅排除同次写入且项目、金额、车辆一致的配对流水。
   const legacy = expenses.filter((row) => row.sourceTag === 'AI保养')
   const services = maintenance.map((log) => {
@@ -46,17 +54,12 @@ export function buildVehicleCostSummary(input: {
     }
     return {
       vehicleId: log.vehicleId, transactedAt: new Date(`${log.serviceDate}T12:00:00`).getTime(),
-      amount: log.cost, primaryCategoryName: '维保费', categoryName: '维保费',
+      amount: log.cost, subcategoryName: '维修保养',
     }
   })
-  const vehicleTransactions: Expense[] = [...expenses.filter((row) => !linked.has(row.id)), ...services]
-
-  const rangedTransactions = filterTransactions(
-    vehicleTransactions,
-    input.mode,
-    input.year,
-    input.month,
-  )
+  const bills = expenses.filter((row) => !linked.has(row.id))
+  const rangedBills = filterTransactions(bills, input.mode, input.year, input.month)
+  const rangedTransactions = [...rangedBills, ...filterTransactions(services, input.mode, input.year, input.month)]
   const rangedFuelLogs = filterFuelLogs(vehicleFuelLogs, input.mode, input.year, input.month)
 
   const fuelCostFromLogs = rangedFuelLogs.reduce((total, log) => total + log.totalAmount, 0)
@@ -72,14 +75,17 @@ export function buildVehicleCostSummary(input: {
     input.vehicleNames ?? {},
   )
   const yearCompare = buildYearCompare(
-    vehicleTransactions,
+    [...bills, ...services],
     vehicleFuelLogs,
   )
 
   return {
+    expenses: rangedBills,
+    expenseYears: [...new Set(bills.map(row => new Date(row.transactedAt).getFullYear()))],
     totalCost,
     expenseCount,
-    fuelCost: fuelCostFromLogs,
+    fuelCost: fuelCostFromLogs + rangedBills.reduce((sum, row) =>
+      sum + (['燃油费', '充电费'].includes(row.subcategoryName) ? row.amount : 0), 0),
     fuelVolume: Number(fuelVolume.toFixed(2)),
     // 多车汇总时里程/单位不一致，不计算混合平均能耗
     averageConsumption:
@@ -98,12 +104,12 @@ export function buildVehicleCostSummary(input: {
   }
 }
 
-function filterTransactions(
-  rows: Expense[],
+function filterTransactions<T extends Expense>(
+  rows: T[],
   mode: VehiclePeriodMode,
   year: number,
   month?: number,
-): Expense[] {
+): T[] {
   if (mode === 'ALL') return rows
   return rows.filter((row) => {
     const date = new Date(row.transactedAt)
@@ -136,7 +142,7 @@ function buildRanks(
   const buckets = new Map<string, { label: string; amount: number; count: number }>()
 
   for (const transaction of transactions) {
-    const label = transaction.primaryCategoryName || transaction.categoryName || '其他'
+    const label = expenseLabel(transaction.subcategoryName)
     const current = buckets.get(label) ?? { label, amount: 0, count: 0 }
     current.amount += transaction.amount
     current.count += 1

@@ -4,6 +4,7 @@ import type { CategoryEntity } from '../../categories/models/category'
 import { getChildCategories, getPrimaryCategories } from '../../categories/utils/category_tree'
 import { centsToYuan, normalizeCents, yuanToCents } from '../../../shared/utils/money'
 import type { TransactionDraft, TransactionView } from '../models/transaction'
+import { expenseLink } from '../../vehicle/services/vehicle_expense'
 
 export type DetailEditingField = 'amount' | 'merchant' | 'category' | 'account' | null
 
@@ -67,6 +68,7 @@ export function useTransactionDetailForm(options: DetailFormOptions) {
     draft.amount = amount
     return {
       ...draft,
+      ...expenseLink(selectedPrimaryId.value, draft.vehicleId ?? null, options.transaction.value),
       amount,
       sourceTag: account?.name ?? draft.sourceTag,
     }

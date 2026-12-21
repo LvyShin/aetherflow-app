@@ -3,7 +3,11 @@ import type { CategoryDefinition, CategoryEntity } from '../models/category'
 export const EXPENSE_CATEGORY_DEFINITIONS: CategoryDefinition[] = [
   { slug: 'food', name: '餐饮', icon: '🍔', children: ['早午晚餐', '烟酒茶叶', '水果零食', '咖啡奶茶', '烹饪食材'] },
   { slug: 'shopping', name: '购物', icon: '🛒', children: ['日用百货', '服饰鞋包', '电子数码', '美妆护肤'] },
-  { slug: 'transport', name: '交通', icon: '🚗', children: ['燃油费', '停车费', '公共交通', '高速通行', '车辆维保'] },
+  // 子分类下标是持久化 ID 的一部分，新增项只追加，保留历史流水的分类。
+  { slug: 'transport', name: '交通', icon: '🚗', children: [
+    '燃油费', '停车费', '公共交通', '高速通行', '车辆维保', '车辆保险',
+    '装饰美容', '违章罚款', '车辆改装', '充电费', '其他',
+  ] },
   { slug: 'daily', name: '消费', icon: '🪙', children: ['美团外卖', '即时零售', '日常休闲'] },
   { slug: 'housing', name: '住房', icon: '🏠', children: ['房租物业', '水电煤气', '家居装修'] },
   { slug: 'communication', name: '通讯', icon: '📱', children: ['手机话费', '宽带网络'] },

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, toRef } from 'vue'
+import { computed, toRef, watch } from 'vue'
+import { transportId } from '../../../vehicle/services/vehicle_expense'
+import { useVehicleStore } from '../../../vehicle/stores/use_vehicle_store'
 import type { AccountEntity } from '../../../accounts/models/account'
 import type { CategoryEntity, CategoryFlowType } from '../../../categories/models/category'
 import BaseSheet from '../../../../shared/components/BaseSheet.vue'
@@ -41,6 +43,12 @@ const {
   categories: toRef(props, 'categories'),
 })
 
+const vehicleStore = useVehicleStore()
+const isTraffic = computed(() => props.open && form.primaryCategoryId === transportId)
+watch(isTraffic, (active) => {
+  if (active) void vehicleStore.initialize()
+}, { immediate: true })
+
 const flowModel = computed<CategoryFlowType>({
   get: () => form.flowType,
   set: setFlow,
@@ -65,6 +73,9 @@ const headerDateLabel = computed(() => {
 })
 
 function submit(): void {
+  if (isTraffic.value && vehicleStore.vehicles.length === 1 && !form.vehicleId) {
+    form.vehicleId = vehicleStore.vehicles[0].id
+  }
   const draft = buildDraft()
   if (draft) emit('save', draft)
 }
@@ -91,6 +102,17 @@ function submit(): void {
       @select-subcategory="selectSubcategory"
     />
 
+    <label v-if="isTraffic" class="vehicle-link">
+      同步到车主模式
+      <select v-if="vehicleStore.vehicles.length > 1" v-model="form.vehicleId" aria-label="关联载具">
+        <option :value="null">全部载具 · 未指定</option>
+        <option v-for="vehicle in vehicleStore.vehicles" :key="vehicle.id" :value="vehicle.id">
+          {{ vehicle.name }} {{ vehicle.licensePlate }}
+        </option>
+      </select>
+      <span v-else>{{ vehicleStore.vehicles[0]?.name ?? '未关联载具' }}</span>
+    </label>
+
     <TransactionFormFields
       v-model:account-id="form.accountId"
       v-model:date-time="localDateTime"
@@ -112,6 +134,24 @@ function submit(): void {
 </template>
 
 <style scoped>
+.vehicle-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted-strong);
+  font-size: 0.72rem;
+}
+
+.vehicle-link :is(span, select) {
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--primary);
+  background: var(--surface);
+  border: 0;
+}
+
 .sheet-header {
   display: flex;
   align-items: center;
@@ -159,7 +199,7 @@ function submit(): void {
   gap: 8px;
   max-height: min(92vh, 760px);
   padding-top: 14px;
-  overflow: hidden;
+  overflow-y: auto;
   background: var(--surface);
 }
 </style>

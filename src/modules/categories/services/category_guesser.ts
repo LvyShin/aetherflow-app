@@ -15,6 +15,12 @@ export function guessBillCategory(
   if (flowType === 'INCOME') return guessIncomeCategory(normalized)
 
   if (matches(normalized, ['红包'])) return expense('red-packet', 0, '红包', '微信红包')
+  if (matches(normalized, ['车辆保险', '车险', '交强险', '车损险'])) {
+    return expense('transport', 5, '交通', '车辆保险')
+  }
+  if (matches(normalized, ['充电桩', '充电站', '车辆充电', '汽车充电', '充电服务费'])) {
+    return expense('transport', 9, '交通', '充电费')
+  }
   if (matches(normalized, ['房租', '房东', '物业', '燃气', '水费', '电费'])) {
     return expense('housing', 0, '住房', '房租物业')
   }

@@ -76,7 +76,7 @@ describe('buildVehicleCostSummary', () => {
     expect(summary.totalCost).toBe(49600)
     expect(summary.expenseCount).toBe(3)
     expect(summary.ranks).toEqual([
-      { label: '充电费', amount: 32000, count: 1 }, { label: '维保费', amount: 17600, count: 2 },
+      { label: '充电费', amount: 32000, count: 1 }, { label: '维修保养', amount: 17600, count: 2 },
     ])
     expect(summary.vehicleRanks[0].amount).toBe(49600)
   })
@@ -115,7 +115,7 @@ describe('buildVehicleCostSummary', () => {
     expect(summary.vehicleRanks[0]?.vehicleId).toBe('vehicle:enclave')
   })
 
-  it('aggregates all vehicles when vehicleId is omitted', () => {
+  it('全部载具包含未指定车辆的历史交通支出，不计入其他支出和收入', () => {
     const summary = buildVehicleCostSummary({
       transactions: [
         transaction({ id: 'tx-a', amount: 5000, vehicleId: 'vehicle:a' }),
@@ -126,6 +126,8 @@ describe('buildVehicleCostSummary', () => {
           isVehicleExpense: false,
           vehicleId: null,
         }),
+        transaction({ id: 'food', primaryCategoryId: 'category:expense:food', isVehicleExpense: false }),
+        transaction({ id: 'refund', flowType: 'INCOME' }),
       ],
       fuelLogs: [
         fuelLog({
@@ -149,12 +151,41 @@ describe('buildVehicleCostSummary', () => {
       year: 2026,
     })
 
-    expect(summary.totalCost).toBe(5000 + 3000 + 20000 + 15000)
-    expect(summary.expenseCount).toBe(4)
+    expect(summary.totalCost).toBe(5000 + 3000 + 9000 + 20000 + 15000)
+    expect(summary.expenseCount).toBe(5)
     expect(summary.averageConsumption).toBeNull()
     expect(summary.vehicleRanks).toEqual([
       { vehicleId: 'vehicle:a', label: '家用车', amount: 25000, count: 2 },
       { vehicleId: 'vehicle:b', label: '电驴', amount: 18000, count: 2 },
+      { vehicleId: 'unknown', label: '未关联载具', amount: 9000, count: 1 },
     ])
+  })
+
+  it('车险别名合并，费用与补能合计，单车推断不修改流水，多车不重复分摊', () => {
+    const original = transaction({
+      id: 'insurance', categoryId: 'category:custom:insurance', subcategoryName: '保险',
+      vehicleId: null, isVehicleExpense: false, amount: 376092,
+    })
+    const input = {
+      vehicleId: 'only', vehicleNames: { only: '家用车' }, mode: 'MONTH' as const, year: 2026, month: 9,
+      transactions: [
+        original, transaction({ id: 'second', vehicleId: 'only', subcategoryName: '车辆保险' }),
+        transaction({ id: 'gas', vehicleId: 'only', subcategoryName: '燃油费' }),
+        transaction({ id: 'old', vehicleId: 'only', transactedAt: new Date(2020, 1, 1).getTime() }),
+      ],
+      fuelLogs: [fuelLog({ vehicleId: 'only' })],
+    }
+    const summary = buildVehicleCostSummary(input)
+    expect(summary.ranks).toEqual([
+      { label: '车辆保险', count: 2, amount: 377092 }, { label: '燃油费', count: 2, amount: 33000 },
+    ])
+    expect(summary.expenseYears).toContain(2020)
+    expect(summary.fuelCost).toBe(33000)
+    expect(summary.fuelVolume).toBe(40)
+    expect(summary.ranks.reduce((sum, item) => sum + item.amount, 0)).toBe(summary.totalCost)
+    expect(original.vehicleId).toBeNull()
+    expect(buildVehicleCostSummary({ ...input, vehicleNames: { only: '家用车', another: '第二台' } }).expenses)
+      .toHaveLength(2)
+    expect(buildVehicleCostSummary({ ...input, month: 8 }).totalCost).toBe(0)
   })
 })

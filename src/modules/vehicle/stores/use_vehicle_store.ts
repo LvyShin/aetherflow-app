@@ -29,7 +29,7 @@ export const useVehicleStore = defineStore('vehicle', () => {
   const error = ref('')
   let initialized = false
 
-  const isGlobalScope = computed(() => selectedVehicleId.value === ALL_VEHICLES_ID)
+  const isGlobalScope = computed(() => !selectedVehicleId.value || selectedVehicleId.value === ALL_VEHICLES_ID)
 
   const selectedVehicle = computed(() => {
     if (isGlobalScope.value) return null
@@ -41,18 +41,6 @@ export const useVehicleStore = defineStore('vehicle', () => {
   )
 
   const costSummary = computed(() => {
-    if (vehicles.value.length === 0) {
-      return {
-        totalCost: 0,
-        expenseCount: 0,
-        fuelCost: 0,
-        fuelVolume: 0,
-        averageConsumption: null,
-        ranks: [],
-        vehicleRanks: [],
-        yearCompare: [],
-      }
-    }
     return buildVehicleCostSummary({
       transactions: transactionStore.transactions,
       fuelLogs: fuelLogs.value,

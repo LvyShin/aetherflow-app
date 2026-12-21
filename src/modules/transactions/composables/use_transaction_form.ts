@@ -5,6 +5,7 @@ import { getChildCategories, getPrimaryCategories } from '../../categories/utils
 import { formatCentsPlain, yuanToCents } from '../../../shared/utils/money'
 import type { TransactionDraft, TransactionView } from '../models/transaction'
 import { appendAmountKey } from '../services/amount_input'
+import { expenseLink } from '../../vehicle/services/vehicle_expense'
 
 interface TransactionFormOptions {
   open: Ref<boolean>
@@ -20,6 +21,7 @@ export function useTransactionForm(options: TransactionFormOptions) {
     flowType: 'EXPENSE' as CategoryFlowType,
     primaryCategoryId: '',
     subcategoryId: '',
+    vehicleId: null as string | null,
     accountId: '',
     transactedAt: Date.now(),
     merchant: '',
@@ -54,6 +56,7 @@ export function useTransactionForm(options: TransactionFormOptions) {
   function resetForm(): void {
     validationError.value = ''
     const transaction = options.transaction.value
+    form.vehicleId = transaction?.vehicleId ?? null
     if (transaction) {
       const category = options.categories.value.find((item) => item.id === transaction.categoryId)
       form.flowType = transaction.flowType === 'INCOME' ? 'INCOME' : 'EXPENSE'
@@ -122,8 +125,7 @@ export function useTransactionForm(options: TransactionFormOptions) {
       merchant: form.merchant,
       remark: form.remark,
       sourceTag: account?.name ?? '手动记账',
-      isVehicleExpense: options.transaction.value?.isVehicleExpense ?? false,
-      vehicleId: options.transaction.value?.vehicleId ?? null,
+      ...expenseLink(form.primaryCategoryId, form.vehicleId, options.transaction.value),
     }
   }
 

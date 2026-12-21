@@ -27,6 +27,7 @@ export const useTransactionStore = defineStore('transactions', () => {
   const loading = ref(false)
   const error = ref('')
   let initialized = false
+  let initializing: Promise<void> | undefined
 
   const { today } = useLocalDay()
 
@@ -51,7 +52,18 @@ export const useTransactionStore = defineStore('transactions', () => {
   })
 
   async function initialize(): Promise<void> {
+    // 冷启动时账单、车主和自动对账可能同时请求初始化，均等待同一份 SQLite 快照就绪。
+    if (initializing) return initializing
     if (initialized || loading.value) return
+    initializing = loadLedger()
+    try {
+      await initializing
+    } finally {
+      initializing = undefined
+    }
+  }
+
+  async function loadLedger(): Promise<void> {
     loading.value = true
     error.value = ''
     try {

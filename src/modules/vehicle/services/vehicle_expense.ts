@@ -1,0 +1,71 @@
+import { buildCategoryId } from '../../categories/constants/default_categories'
+import type { CategoryEntity } from '../../categories/models/category'
+import type { TransactionDraft, TransactionView } from '../../transactions/models/transaction'
+import { yuanToCents } from '../../../shared/utils/money'
+
+export const transportId = buildCategoryId('EXPENSE', 'transport')
+
+const aliases = new Map([
+  ['保险', '车辆保险'], ['车险', '车辆保险'], ['高速通行', '高速通行费'],
+  ['车辆维保', '维修保养'], ['维保费', '维修保养'], ['保养维修', '维修保养'],
+])
+const order = [
+  '燃油费', '停车费', '车辆保险', '装饰美容', '高速通行费', '维修保养',
+  '违章罚款', '车辆改装', '其他', '充电费', '公共交通',
+]
+
+export function expenseLabel(name: string): string {
+  return aliases.get(name) ?? (name || '其他')
+}
+
+export function expenseOptions(categories: CategoryEntity[]) {
+  const options = new Map<string, string>()
+  for (const category of categories) {
+    if (category.parentId !== transportId || category.flowType !== 'EXPENSE') continue
+    const label = expenseLabel(category.name)
+    if (!options.has(label) || label === category.name) options.set(label, category.id)
+  }
+  const rank = (label: string) => order.includes(label) ? order.indexOf(label) : order.length
+  return [...options].map(([label, id]) => ({ label, id })).sort((a, b) => rank(a.label) - rank(b.label))
+}
+
+/** 交通流水改为非交通分类时解除关联，避免旧标记使其仍计入车主统计。 */
+export function expenseLink(primaryId: string, vehicleId: string | null, previous?: TransactionView | null) {
+  const keepLegacy = previous?.isVehicleExpense && previous.primaryCategoryId === primaryId
+  const linked = primaryId === transportId || !!keepLegacy
+  return { isVehicleExpense: linked, vehicleId: linked ? vehicleId : null }
+}
+
+export function expenseDay(timestamp: number): string {
+  const date = new Date(timestamp)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+export function buildExpenseDraft(input: {
+  categoryId: string
+  label: string
+  accountId: string
+  vehicleId: string | null
+  amount: string
+  day: string
+  remark: string
+}, previous?: TransactionView | null): TransactionDraft {
+  if (!input.categoryId || !input.label) throw new Error('请先在分类管理中添加交通子分类')
+  if (!input.accountId) throw new Error('请选择支付账户')
+  const amount = yuanToCents(input.amount)
+  if (!/^\d+(?:\.\d{1,2})?$/.test(input.amount) || !Number.isSafeInteger(amount) || amount <= 0) {
+    throw new Error('请输入大于 0、最多两位小数的金额')
+  }
+  // 只调整日期，保留原交易的本地时分秒，避免破坏对账时间窗口。
+  const date = new Date(previous?.transactedAt ?? Date.now())
+  const [year, month, day] = input.day.split('-').map(Number)
+  date.setFullYear(year, month - 1, day)
+  if (!Number.isFinite(date.getTime()) || expenseDay(date.getTime()) !== input.day) throw new Error('请选择有效日期')
+  return {
+    amount, transactedAt: date.getTime(), categoryId: input.categoryId, accountId: input.accountId,
+    flowType: 'EXPENSE', vehicleId: input.vehicleId, isVehicleExpense: true,
+    merchant: previous && (previous.sourceTag !== '车主记账' || previous.merchant !== expenseLabel(previous.subcategoryName))
+      ? previous.merchant : input.label,
+    remark: input.remark, sourceTag: previous?.sourceTag ?? '车主记账',
+  }
+}

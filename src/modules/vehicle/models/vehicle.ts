@@ -1,3 +1,5 @@
+import type { TransactionView } from '../../transactions/models/transaction'
+
 export type VehicleType = 'ICE' | 'EV' | 'PHEV' | 'MOTO' | 'EBIKE'
 export type FuelUnit = 'L' | 'kWh'
 export type VehicleSubView = 'COST' | 'MAINT'
@@ -90,6 +92,9 @@ export interface MaintenanceLogDraft {
 }
 
 export interface VehicleCostSummary {
+  /** 按原流水 ID 编辑，不复制已关联补能、维保的流水。 */
+  expenses: TransactionView[]
+  expenseYears: number[]
   totalCost: number
   expenseCount: number
   fuelCost: number
