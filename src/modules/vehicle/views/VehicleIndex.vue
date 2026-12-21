@@ -4,6 +4,8 @@ import { storeToRefs } from 'pinia'
 import BaseSheet from '../../../shared/components/BaseSheet.vue'
 import VehicleCostPanel from '../components/VehicleCostPanel.vue'
 import VehicleEditorSheet from '../components/VehicleEditorSheet.vue'
+import VehicleExpenseSheet from '../components/VehicleExpenseSheet.vue'
+import type { TransactionView } from '../../transactions/models/transaction'
 import VehicleFuelSheet from '../components/VehicleFuelSheet.vue'
 import VehicleHeaderCard from '../components/VehicleHeaderCard.vue'
 import VehicleImportSheet from '../components/VehicleImportSheet.vue'
@@ -40,24 +42,22 @@ const {
 const pickerOpen = ref(false)
 const editorOpen = ref(false)
 const editingVehicle = ref(false)
-const fuelOpen = ref(false)
+const expenseOpen = ref(false)
+const editingExpense = ref<TransactionView | null>(null)
 const editingFuelLog = ref<FuelLogEntity | null>(null)
 const maintOpen = ref(false)
 const editingMaintLog = ref<MaintenanceLogEntity | null>(null)
 const importOpen = ref(false)
-const actionLabels = { fuel: '新增补能', maintenance: '新增维保', import: '批量导入' }
+const actionLabels = { fuel: '记一笔', maintenance: '记维保', import: '批量导入' }
 type VehicleAction = keyof typeof actionLabels
 const pendingAction = ref<VehicleAction | null>(null)
 const selecting = ref(false)
-const energyLabel = computed(() => {
-  if (!selectedVehicle.value) return '加油 / 充电'
-  return selectedVehicle.value.fuelUnit === 'kWh' ? '充电' : '加油'
-})
 
 const years = computed(() => {
   const current = new Date().getFullYear()
   const options = new Set(Array.from({ length: 5 }, (_, index) => current - index))
   options.add(selectedYear.value)
+  for (const year of costSummary.value.expenseYears) options.add(year)
   for (const log of fuelLogs.value) options.add(new Date(log.fuelDate).getFullYear())
   for (const log of maintenanceLogs.value) options.add(Number(log.serviceDate.slice(0, 4)))
   return [...options].filter(Number.isFinite).sort((a, b) => b - a)
@@ -142,13 +142,18 @@ function startAction(action: VehicleAction): void {
   else if (selectedVehicle.value) continueAction()
 }
 
+function addVehicleForFuel(): void {
+  expenseOpen.value = false
+  pendingAction.value = 'fuel'
+  openCreateVehicle()
+}
+
 function continueAction(): void {
   const action = pendingAction.value
   if (!action || !selectedVehicle.value) return
   pendingAction.value = null
   if (action === 'fuel') {
-    editingFuelLog.value = null
-    fuelOpen.value = true
+    openExpense()
   } else if (action === 'maintenance') {
     editingMaintLog.value = null
     maintOpen.value = true
@@ -192,33 +197,33 @@ async function handleDeleteVehicle(): Promise<void> {
   }
 }
 
-function openEditFuel(log: FuelLogEntity): void {
-  editingFuelLog.value = log
-  fuelOpen.value = true
+function openExpense(expense: TransactionView | null = null): void {
+  pickerOpen.value = false
+  editingExpense.value = expense
+  expenseOpen.value = true
+}
+
+async function expenseSaved(timestamp: number, vehicleId: string | null): Promise<void> {
+  expenseOpen.value = false
+  store.setSubView('COST')
+  if (periodMode.value !== 'ALL') {
+    const date = new Date(timestamp)
+    store.setYear(date.getFullYear())
+    selectedMonth.value = date.getMonth()
+  }
+  if (!isGlobalScope.value && vehicleId !== selectedVehicleId.value) {
+    await store.selectAllVehicles()
+  }
 }
 
 async function handleSaveFuel(
   payload: Parameters<typeof store.createFuelLog>[0],
 ): Promise<void> {
+  const log = editingFuelLog.value
+  if (!log) return
   try {
-    if (editingFuelLog.value) {
-      await store.updateFuelLog(
-        editingFuelLog.value.id,
-        payload,
-        editingFuelLog.value.vehicleId,
-      )
-    } else {
-      await store.createFuelLog(payload)
-    }
-    store.setSubView('COST')
-    if (periodMode.value !== 'ALL') {
-      const date = new Date(payload.fuelDate)
-      store.setYear(date.getFullYear())
-      if (periodMode.value === 'MONTH' && date.getMonth() !== selectedMonth.value) {
-        store.setPeriodMode('YEAR')
-      }
-    }
-    fuelOpen.value = false
+    await store.updateFuelLog(log.id, payload, log.vehicleId)
+    await expenseSaved(payload.fuelDate, log.vehicleId)
     editingFuelLog.value = null
   } catch (reason) {
     window.alert(reason instanceof Error ? reason.message : '保存补能失败')
@@ -230,7 +235,6 @@ async function handleDeleteFuel(): Promise<void> {
   if (!window.confirm('确定删除这条补能记录吗？')) return
   try {
     await store.deleteFuelLog(editingFuelLog.value.id)
-    fuelOpen.value = false
     editingFuelLog.value = null
   } catch (reason) {
     window.alert(reason instanceof Error ? reason.message : '删除补能失败')
@@ -290,8 +294,8 @@ async function handleDeleteMaint(): Promise<void> {
     >
       <template #actions>
         <div class="quick-actions" role="group" aria-label="车主记账">
-          <button type="button" :disabled="loading || selecting" @click="startAction('fuel')">
-            {{ actionLabels.fuel }}<small>{{ energyLabel }}</small>
+          <button type="button" :disabled="loading || selecting" @click="openExpense()">
+            {{ actionLabels.fuel }}<small>补能 / 费用</small>
           </button>
           <button type="button" :disabled="loading || selecting" @click="startAction('maintenance')">
             {{ actionLabels.maintenance }}<small>保养 / 维修</small>
@@ -318,7 +322,7 @@ async function handleDeleteMaint(): Promise<void> {
           @click="handleSelectVehicle(vehicle.id)"
         >
           <span>{{ vehicle.name }}<small>{{ vehicle.licensePlate || '未登记车牌' }}</small></span>
-          <b>{{ pendingAction === 'fuel' ? (vehicle.fuelUnit === 'kWh' ? '充电' : '加油') : actionLabels[pendingAction] }} ›</b>
+          <b>{{ actionLabels[pendingAction] }} ›</b>
         </button>
         <button type="button" class="cancel" @click="pendingAction = null">取消</button>
       </div>
@@ -338,21 +342,24 @@ async function handleDeleteMaint(): Promise<void> {
     <p v-if="error" class="form-error">{{ error }}</p>
     <div v-if="loading" class="loading-state"><span />正在打开车主账本…</div>
 
-    <template v-else-if="hasVehicles">
+    <template v-else-if="hasVehicles || subView === 'COST'">
       <VehicleCostPanel
         v-if="subView === 'COST'"
         :fuel-logs="periodFuelLogs"
         :fuel-unit-label="fuelUnitLabel"
         :is-global-scope="isGlobalScope"
         :period-mode="periodMode"
+        :selected-month="selectedMonth"
         :selected-year="selectedYear"
         :summary="costSummary"
         :vehicle-fuel-units="vehicleFuelUnits"
         :vehicle-names="vehicleNames"
         :years="years"
-        @add-fuel="startAction('fuel')"
-        @select-fuel="openEditFuel"
+        @select-expense="openExpense"
+        @add-fuel="openExpense()"
+        @select-fuel="editingFuelLog = $event"
         @update:period-mode="store.setPeriodMode"
+        @update:selected-month="selectedMonth = $event"
         @update:selected-year="store.setYear"
       />
       <VehicleMaintenancePanel
@@ -372,6 +379,13 @@ async function handleDeleteMaint(): Promise<void> {
       <button type="button" @click="openCreateVehicle">添加载具</button>
     </div>
 
+    <VehicleExpenseSheet
+      v-if="expenseOpen"
+      :expense="editingExpense"
+      @add-vehicle="addVehicleForFuel"
+      @close="expenseOpen = false"
+      @saved="expenseSaved"
+    />
     <VehicleEditorSheet
       :open="editorOpen"
       :vehicle="editorVehicle"
@@ -380,18 +394,20 @@ async function handleDeleteMaint(): Promise<void> {
       @save="handleSaveVehicle"
     />
     <VehicleFuelSheet
+      v-if="editingFuelLog"
       :default-odometer="fuelSheetOdometer"
       :fuel-log="editingFuelLog"
       :fuel-unit-label="fuelUnitLabel"
-      :open="fuelOpen"
-      @close="fuelOpen = false; editingFuelLog = null"
+      open
+      @close="editingFuelLog = null"
       @remove="handleDeleteFuel"
       @save="handleSaveFuel"
     />
     <VehicleMaintenanceSheet
+      v-if="maintOpen"
       :default-mileage="maintSheetMileage"
       :maintenance-log="editingMaintLog"
-      :open="maintOpen"
+      open
       @close="maintOpen = false; editingMaintLog = null"
       @remove="handleDeleteMaint"
       @save="handleSaveMaint"

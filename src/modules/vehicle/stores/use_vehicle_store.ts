@@ -165,11 +165,11 @@ export const useVehicleStore = defineStore('vehicle', () => {
     return result
   }
 
-  async function createFuelLog(draft: Omit<FuelLogDraft, 'vehicleId'>): Promise<void> {
-    if (isGlobalScope.value || !selectedVehicleId.value) {
+  async function createFuelLog(draft: Omit<FuelLogDraft, 'vehicleId'>, vehicleId = selectedVehicleId.value): Promise<void> {
+    if (!vehicles.value.some(vehicle => vehicle.id === vehicleId)) {
       throw new Error('请先选择载具后再记补能')
     }
-    await repository.createFuelLog({ ...draft, vehicleId: selectedVehicleId.value })
+    await repository.createFuelLog({ ...draft, vehicleId })
     vehicles.value = await repository.listVehicles()
     await refreshVehicleDetails()
   }

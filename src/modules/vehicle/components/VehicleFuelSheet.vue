@@ -29,10 +29,10 @@ const form = reactive({
 })
 let calculateTotal = false
 
+// 在同一次「记一笔」里切换费用分类只隐藏表单，保留已填写的补能草稿。
 watch(
-  () => [props.open, props.fuelLog] as const,
-  ([open, log]) => {
-    if (!open) return
+  () => props.fuelLog,
+  (log) => {
     calculateTotal = false
     form.date = toDateTimeLocal(new Date(log?.fuelDate ?? Date.now()))
     form.odometer = (log?.odometer ?? props.defaultOdometer) || ''
@@ -105,6 +105,9 @@ function toDateTimeLocal(date: Date): string {
     @submit="submit"
     @remove="emit('remove')"
   >
+    <template v-if="$slots.category" #category>
+      <slot name="category" />
+    </template>
     <div class="calculation">
       <label>
         {{ charging ? '充电量' : '加油量' }}（{{ unit }}）

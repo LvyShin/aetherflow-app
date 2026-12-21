@@ -4,11 +4,14 @@ import { formatCents, formatCentsPlain } from '../../../shared/utils/money'
 import type { VehicleCostSummary } from '../models/vehicle'
 
 const props = defineProps<{
-  items: VehicleCostSummary['vehicleRanks']
+  items: VehicleCostSummary['vehicleRanks'] | VehicleCostSummary['ranks']
+  byCategory?: boolean
   totalCost: number
 }>()
 
-const palette = ['#3855e0', '#0e9f75', '#e7a23a', '#e74f59', '#7b61ff', '#49a6d8', '#9aa3b2']
+const palette = ['#3855e0', '#0e9f75', '#e7a23a', '#e74f59', '#7b61ff', '#49a6d8', '#9aa3b2', '#cf5998', '#628c2c', '#855641', '#34b8ab']
+const title = computed(() => props.byCategory ? '费用分类占比' : '载具花费占比')
+const radius = computed(() => props.byCategory ? 32 : 54)
 
 const slices = computed(() => {
   const total = props.totalCost > 0 ? props.totalCost : 1
@@ -16,8 +19,9 @@ const slices = computed(() => {
     ...item,
     ratio: item.amount / total,
   }))
-  const top = ranked.slice(0, 6)
-  const rest = ranked.slice(6)
+  const limit = props.byCategory ? ranked.length : 6
+  const top = ranked.slice(0, limit)
+  const rest = ranked.slice(limit)
   const restAmount = rest.reduce((sum, item) => sum + item.amount, 0)
   const visible =
     restAmount > 0
@@ -33,13 +37,13 @@ const slices = computed(() => {
         ]
       : top
 
-  const radius = 54
-  const circumference = 2 * Math.PI * radius
+  const circumference = 2 * Math.PI * radius.value
   let offset = 0
   return visible.map((item, index) => {
     const length = item.ratio * circumference
     const slice = {
       ...item,
+      key: 'vehicleId' in item ? item.vehicleId : item.label,
       color: palette[index % palette.length]!,
       dasharray: `${length} ${circumference - length}`,
       dashoffset: -offset,
@@ -51,43 +55,46 @@ const slices = computed(() => {
 </script>
 
 <template>
-  <section class="share-card">
+  <section class="share-card" :class="{ categories: byCategory }">
     <header>
-      <strong>载具花费占比</strong>
+      <strong>{{ title }}</strong>
       <span>合计 ¥{{ formatCentsPlain(totalCost) }}</span>
     </header>
 
-    <div v-if="items.length === 0" class="empty">暂无跨车消费记录</div>
+    <div v-if="items.length === 0" class="empty">本周期暂无费用</div>
 
     <template v-else>
       <div class="donut-layout">
-        <svg viewBox="0 0 140 140" role="img" aria-label="载具花费占比环形图">
-          <circle class="track" cx="70" cy="70" r="54" />
+        <svg viewBox="0 0 140 140" role="img" :aria-label="title">
+          <circle class="track" cx="70" cy="70" :r="radius" />
           <circle
             v-for="slice in slices"
-            :key="slice.vehicleId"
+            :key="slice.key"
             class="slice"
             cx="70"
             cy="70"
-            r="54"
+            :r="radius"
             :stroke="slice.color"
             :stroke-dasharray="slice.dasharray"
             :stroke-dashoffset="slice.dashoffset"
           />
-          <text x="70" y="66" text-anchor="middle" class="center-label">载具</text>
-          <text x="70" y="84" text-anchor="middle" class="center-value">{{ items.length }}</text>
+          <template v-if="!byCategory">
+            <text x="70" y="66" text-anchor="middle" class="center-label">载具</text>
+            <text x="70" y="84" text-anchor="middle" class="center-value">{{ items.length }}</text>
+          </template>
         </svg>
         <ul>
-          <li v-for="slice in slices" :key="`legend-${slice.vehicleId}`">
+          <li v-for="slice in slices" :key="slice.key">
             <i :style="{ background: slice.color }" />
-            <span>{{ slice.label }}</span>
+            <span>{{ slice.label }}<small v-if="byCategory"> · {{ slice.count }} 笔</small></span>
             <strong>{{ (slice.ratio * 100).toFixed(1) }}%</strong>
+            <b v-if="byCategory">¥{{ formatCents(slice.amount) }}</b>
           </li>
         </ul>
       </div>
 
-      <div class="share-list">
-        <div v-for="slice in slices" :key="`bar-${slice.vehicleId}`" class="share-row">
+      <div v-if="!byCategory" class="share-list">
+        <div v-for="slice in slices" :key="slice.key" class="share-row">
           <div class="title-row">
             <span class="dot" :style="{ background: slice.color }" />
             <strong>{{ slice.label }}</strong>
@@ -159,6 +166,12 @@ svg {
 .track {
   stroke: var(--surface-soft);
 }
+
+.categories :is(.track, .slice) { stroke-width: 64; }
+.categories .donut-layout { grid-template-columns: 1fr; justify-items: center; }
+.categories ul { width: 100%; }
+.categories li { grid-template-columns: 10px minmax(0, 1fr) auto minmax(26%, auto); }
+.categories li b { text-align: right; font-variant-numeric: tabular-nums; }
 
 .center-label {
   fill: var(--muted);

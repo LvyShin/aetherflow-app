@@ -26,7 +26,7 @@ function vehicleLabel(vehicleId: string): string {
         <strong>{{ isGlobalScope ? '全部载具维保履历' : '车辆健康与维保履历' }}</strong>
         <small>{{ recentLabel }}</small>
       </div>
-      <button type="button" @click="emit('add')">＋ 新增维保</button>
+      <button type="button" @click="emit('add')">＋ 记维保</button>
     </section>
 
     <div v-if="logs.length === 0" class="empty">

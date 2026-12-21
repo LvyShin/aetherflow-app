@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import type { TransactionView } from '../../transactions/models/transaction'
+import { expenseDay, expenseLabel } from '../services/vehicle_expense'
 import { formatCents, formatCentsPlain } from '../../../shared/utils/money'
 import type { FuelLogEntity, VehicleCostSummary, VehiclePeriodMode } from '../models/vehicle'
 import VehicleSharePanel from './VehicleSharePanel.vue'
@@ -7,6 +9,7 @@ import VehicleSharePanel from './VehicleSharePanel.vue'
 const props = defineProps<{
   periodMode: VehiclePeriodMode
   selectedYear: number
+  selectedMonth: number
   years: number[]
   summary: VehicleCostSummary
   fuelUnitLabel: string
@@ -19,9 +22,15 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:periodMode': [mode: VehiclePeriodMode]
   'update:selectedYear': [year: number]
+  'update:selectedMonth': [month: number]
+  selectExpense: [expense: TransactionView]
   addFuel: []
   selectFuel: [log: FuelLogEntity]
 }>()
+
+const pageSize = 10
+const visibleCount = ref(pageSize)
+watch(() => props.summary.expenses, () => { visibleCount.value = pageSize })
 
 const maxYearAmount = computed(() =>
   Math.max(...props.summary.yearCompare.map((item) => item.amount), 1),
@@ -37,6 +46,10 @@ function unitLabel(vehicleId: string): string {
 
 function selectYear(event: Event): void {
   emit('update:selectedYear', Number((event.target as HTMLSelectElement).value))
+}
+
+function selectMonth(event: Event): void {
+  emit('update:selectedMonth', Number((event.target as HTMLSelectElement).value))
 }
 </script>
 
@@ -67,6 +80,14 @@ function selectYear(event: Event): void {
         </button>
       </div>
       <select
+        v-if="periodMode === 'MONTH'"
+        aria-label="统计月份"
+        :value="selectedMonth"
+        @change="selectMonth"
+      >
+        <option v-for="month in 12" :key="month" :value="month - 1">{{ month }}月</option>
+      </select>
+      <select
         v-if="periodMode !== 'ALL'"
         aria-label="统计年份"
         :value="selectedYear"
@@ -82,8 +103,33 @@ function selectYear(event: Event): void {
       <small>共有 {{ summary.expenseCount }} 笔支出</small>
     </section>
 
+    <section class="rank-card">
+      <header><strong>交通支出 · {{ summary.expenses.length }} 笔</strong><span>与账单同步</span></header>
+      <div v-if="!summary.expenses.length" class="empty">点「记一笔」切换费用分类，或在账单中选择「交通」</div>
+      <button
+        v-for="row in summary.expenses.slice(0, visibleCount)"
+        :key="row.id"
+        class="fuel-row"
+        type="button"
+        @click="emit('selectExpense', row)"
+      >
+        <div>
+          <strong>{{ expenseLabel(row.subcategoryName) }} · {{ expenseDay(row.transactedAt) }}</strong>
+          <small>
+            <template v-if="isGlobalScope">{{ vehicleNames[row.vehicleId ?? ''] || '未关联载具' }} · </template>
+            {{ row.accountName }}<template v-if="row.merchant !== expenseLabel(row.subcategoryName)"> · {{ row.merchant }}</template>
+          </small>
+          <small v-if="row.remark">{{ row.remark }}</small>
+        </div>
+        <b>¥{{ formatCents(row.amount) }} ›</b>
+      </button>
+      <button v-if="summary.expenses.length > visibleCount" class="more" type="button" @click="visibleCount += pageSize">
+        显示更多
+      </button>
+    </section>
+
     <VehicleSharePanel
-      v-if="isGlobalScope"
+      v-if="isGlobalScope && summary.vehicleRanks.length > 1"
       :items="summary.vehicleRanks"
       :total-cost="summary.totalCost"
     />
@@ -144,20 +190,6 @@ function selectYear(event: Event): void {
       </button>
     </section>
 
-    <section class="rank-card">
-      <header>
-        <strong>支出排行榜</strong>
-      </header>
-      <div v-if="summary.ranks.length === 0" class="empty">暂无本周期车主消费记录</div>
-      <div v-for="item in summary.ranks" :key="item.label" class="rank-row">
-        <span>{{ item.label }}</span>
-        <div>
-          <strong>¥{{ formatCents(item.amount) }}</strong>
-          <small>{{ item.count }} 笔</small>
-        </div>
-      </div>
-    </section>
-
     <section class="compare-card">
       <header>
         <strong>年度对比</strong>
@@ -172,6 +204,8 @@ function selectYear(event: Event): void {
         </div>
       </div>
     </section>
+
+    <VehicleSharePanel by-category :items="summary.ranks" :total-cost="summary.totalCost" />
   </div>
 </template>
 
@@ -271,7 +305,7 @@ header strong {
   font-size: 0.86rem;
 }
 
-header button {
+header button, .more {
   border: 0;
   background: transparent;
   color: var(--primary);
@@ -283,7 +317,6 @@ header button {
 header span,
 .empty,
 .kpi-grid span,
-.rank-row small,
 .bar-col span {
   color: var(--muted);
   font-size: 0.62rem;
@@ -310,8 +343,7 @@ header span,
   color: var(--primary);
 }
 
-.fuel-row,
-.rank-row {
+.fuel-row {
   display: flex;
   justify-content: space-between;
   gap: 10px;
@@ -331,8 +363,7 @@ header span,
   cursor: pointer;
 }
 
-.fuel-row:first-of-type,
-.rank-row:first-of-type {
+.fuel-row:first-of-type {
   border-top: 0;
   padding-top: 0;
 }
@@ -356,12 +387,6 @@ header span,
 .fuel-row b {
   flex: 0 0 auto;
   font-size: 0.8rem;
-}
-
-.rank-row div {
-  display: grid;
-  justify-items: end;
-  gap: 2px;
 }
 
 .empty {

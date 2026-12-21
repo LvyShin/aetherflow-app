@@ -35,6 +35,21 @@ describe('车主批量导入与 SQLite 快照', () => {
 
   afterEach(() => vi.restoreAllMocks())
 
+  it('全部载具下从记一笔指定补能车辆，不改变查看范围或写入另一辆车', async () => {
+    const carId = store.selectedVehicle!.id
+    await store.createVehicle({ ...vehicle, name: '另一辆车' })
+    await store.selectAllVehicles()
+    const draft = {
+      fuelDate: Date.now(), odometer: 800, volume: 10, unitPrice: 750,
+      totalAmount: 7500, fuelGrade: '95#', isFull: true,
+    }
+    await expect(store.createFuelLog(draft)).rejects.toThrow('选择载具')
+    await expect(store.createFuelLog(draft, '不存在')).rejects.toThrow('选择载具')
+    await store.createFuelLog(draft, carId)
+    expect(store.isGlobalScope).toBe(true)
+    expect(store.fuelLogs.filter(log => log.vehicleId === carId)).toMatchObject([{ ...draft, vehicleId: carId }])
+  })
+
   it('预览不写库，确认后只保存一次快照，刷新最大里程、费用和最新年份', async () => {
     store.setSubView('MAINT')
     store.setPeriodMode('MONTH')

@@ -20,7 +20,7 @@ const date = defineModel<string>('date', { required: true })
 const amount = defineModel<number | ''>('amount', { required: true })
 const mileage = defineModel<number | ''>('mileage', { required: true })
 const maintenance = computed(() => props.kind === '维保')
-const title = computed(() => `${props.editing ? '编辑' : '新增'}${props.kind}记录`)
+const title = computed(() => props.editing ? `编辑${props.kind}记录` : maintenance.value ? '记维保' : '记一笔')
 const detailLabel = computed(() => {
   if (maintenance.value) return '维保项目'
   return props.kind === '充电' ? '充电模式' : '油品号'
@@ -30,9 +30,8 @@ const text = ref('')
 const note = ref('')
 
 watch(
-  () => [props.open, props.detail, props.remark] as const,
-  ([open, detail, remark]) => {
-    if (!open) return
+  () => [props.detail, props.remark] as const,
+  ([detail, remark]) => {
     text.value = detail
     note.value = remark ?? ''
   },
@@ -55,7 +54,7 @@ function submit(): void {
 </script>
 
 <template>
-  <BaseSheet :open="open" :label="title" @close="emit('close')">
+  <BaseSheet v-if="open" open :label="title" @close="emit('close')">
     <form class="log-form" @submit.prevent="submit">
       <header>
         <button type="button" aria-label="返回" class="back" @click="emit('close')">
@@ -66,7 +65,9 @@ function submit(): void {
       </header>
 
       <div class="meta">
-        <strong>{{ kind === '加油' ? '燃油' : kind }}费</strong>
+        <slot name="category">
+          <strong>{{ kind === '加油' ? '燃油' : kind }}费</strong>
+        </slot>
         <input
           v-model="date"
           :aria-label="maintenance ? '进站日期' : `${kind}时间`"
