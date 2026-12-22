@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
-import { useTransactionStore } from '../../transactions/stores/use_transaction_store'
+import { clearAllBusinessData } from '../../backup/services/full_data'
 import AiSettingsPanel from './AiSettingsPanel.vue'
 import VersionFooter from '../components/VersionFooter.vue'
 import { useSettingsStore } from '../stores/use_settings_store'
 
 const settingsStore = useSettingsStore()
-const transactionStore = useTransactionStore()
 const { autoAccountingDays, monthlyBudgetYuan } = storeToRefs(settingsStore)
 
 const budgetLabel = computed(() =>
@@ -46,11 +45,10 @@ function showHelp(): void {
 }
 
 async function resetAllData(): Promise<void> {
-  if (!window.confirm('确定彻底清空所有记账与报表数据吗？此操作不可撤销。')) return
+  if (!window.confirm('确定彻底清空所有记账、报表与车主模式数据吗？此操作不可撤销。')) return
   try {
-    const ids = transactionStore.transactions.map((item) => item.id)
-    if (ids.length > 0) await transactionStore.deleteTransactions(ids)
-    window.alert('流水已清空。载具与分类档案仍保留。')
+    await clearAllBusinessData()
+    window.alert('记账、随礼借贷与车主模式数据已清空。分类档案仍保留。')
   } catch (reason) {
     window.alert(reason instanceof Error ? reason.message : '清空失败')
   }
@@ -113,7 +111,7 @@ async function resetAllData(): Promise<void> {
     <AiSettingsPanel />
 
     <button class="danger" type="button" @click="resetAllData">
-      彻底清空所有记账与报表数据并置零
+      彻底清空所有记账、报表与车主模式数据并置零
     </button>
     <VersionFooter />
   </div>
