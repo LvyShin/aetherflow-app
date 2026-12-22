@@ -18,7 +18,7 @@ public class PaymentSignalsTest {
     }
 
     @Test
-    public void acceptsBankReceiptsOnly() {
+    public void acceptsServiceReceiptsOnly() {
         assertTrue(PaymentSignals.acceptsSms("+8695555", "【招商银行】尾号1234卡快捷支付1,234.56元，余额3000元"));
         assertTrue(PaymentSignals.acceptsSms("95588", "您尾号1234卡转入人民币18.50"));
         assertTrue(PaymentSignals.acceptsSms("10612345678", "【测试银行】您的储蓄卡扣费￥25.00"));
@@ -26,13 +26,37 @@ public class PaymentSignalsTest {
         assertFalse(PaymentSignals.acceptsSms("13800000000", "【测试银行】支出200元"));
         assertFalse(PaymentSignals.acceptsSms("10612345678", "下单实付10元"));
         assertFalse(PaymentSignals.acceptsSms("95588", "可用余额1000元"));
+        assertTrue(PaymentSignals.acceptsSms("+8610612345678", "【支付平台】收款到账56.78元"));
+        assertTrue(PaymentSignals.acceptsSms("10086", "【中国移动】套餐已扣费18.00元"));
+        assertTrue(PaymentSignals.acceptsSms("95188", "【支付宝】您已支付25.00元"));
+        assertTrue(PaymentSignals.acceptsSms("106123456", "【商户平台】退款成功12.34元"));
+        assertFalse(PaymentSignals.acceptsSms("13800000000", "【支付宝】您已支付25.00元"));
+        assertFalse(PaymentSignals.acceptsSms("106123456", "验证码123456，您已支付25.00元"));
+    }
+
+    @Test
+    public void separatesWechatReceiptsFromChatAcrossProfiles() {
+        for (String title : new String[]{"微信", "微信2", "微信（分身）", "微信·双开", "微信 2"}) {
+            assertTrue(PaymentSignals.acceptsNotification("wechat", title, "微信支付：扫二维码付款80.00元"));
+            assertTrue(PaymentSignals.acceptsNotification("wechat", title, "转账成功，转账金额：¥200.00"));
+            assertFalse(PaymentSignals.acceptsNotification("wechat", title, "同事：已支付200元"));
+        }
+        assertFalse(PaymentSignals.acceptsNotification("wechat", "同事", "微信支付：扫二维码付款80元"));
+        assertFalse(PaymentSignals.acceptsNotification("wechat", "微信支付", "支付验证码123456，金额20元"));
+        assertTrue(PaymentSignals.acceptsNotification("wechat", "【分身】微信", "[2条] 微信支付助手：实付80元"));
+        assertTrue(PaymentSignals.acceptsNotification("wechat", "微信（双开）", "【微信支付】转账成功200元"));
+        assertTrue(PaymentSignals.acceptsNotification("wechat", "扫码付款", "付款金额：¥80.00"));
     }
 
     @Test
     public void extractsReceiptFieldsWithoutChatHistory() {
+        assertEquals("交易类型：转账\n交易金额：¥200.00\n交易状态：转账完成",
+            PaymentSignals.receiptLines(new String[]{"交易类型：转账", "交易金额：¥200.00", "交易状态：转账完成"}));
+        assertTrue(PaymentSignals.acceptsNotification("alipay", "资金提醒", "已转给测试商户12元"));
         assertEquals("支付金额：¥12.34\n商户：测试商户",
             PaymentSignals.receiptLines(new String[]{"支付金额：¥12.34", "商户：测试商户", "查看详情"}));
         assertEquals("新消息", PaymentSignals.receiptLines(new String[]{"前一条100元", "新消息"}));
+        assertEquals("新消息", PaymentSignals.receiptLines(new String[]{"支付金额：100元", "新消息"}));
         assertEquals("", PaymentSignals.receiptLines(null));
     }
 

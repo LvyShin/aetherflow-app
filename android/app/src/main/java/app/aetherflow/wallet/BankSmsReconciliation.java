@@ -13,11 +13,13 @@ import java.util.Calendar;
 final class BankSmsReconciliation {
     private static final int MAX_EVENTS = 500;
     private static final String[] COLUMNS = { Sms.ADDRESS, Sms.DATE, Sms.DATE_SENT, Sms.BODY };
+    // 先在系统收件箱限定时间和服务号码，再与实时接收共用筛选逻辑。
     private static final String FILTER = "date >= ? AND date <= ? AND ("
-        + "address LIKE '95%' OR address LIKE '96%' OR address LIKE '106%' "
-        + "OR address LIKE '+8695%' OR address LIKE '+8696%' OR address LIKE '+86106%' "
-        + "OR address LIKE '8695%' OR address LIKE '8696%' OR address LIKE '86106%' "
-        + "OR address LIKE '%银行%')";
+        + "address LIKE '9%' OR address LIKE '10%' OR address LIKE '+869%' OR address LIKE '+8610%' "
+        + "OR address LIKE '869%' OR address LIKE '8610%' OR address LIKE '%银行%' "
+        + "OR address LIKE '%农信%' OR address LIKE '%信用社%' OR address LIKE '%支付%' "
+        + "OR address LIKE '%银联%' OR address LIKE '%财付通%' OR address LIKE '%云闪付%' "
+        + "OR address IN ('招行','工行','建行','中行','农行','交行','邮储'))";
 
     private BankSmsReconciliation() {}
 
