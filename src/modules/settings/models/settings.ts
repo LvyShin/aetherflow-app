@@ -11,6 +11,8 @@ export type AutoAccountingChannel =
 export interface AutoAccountingSettings {
   enabled: boolean
   startedAt: number | null
+  /** 切换开关时结算的总天数及最后计入的本地自然日序号，旧版仅有 startedAt。 */
+  dayCounter?: { days: number; lastDay: number }
   channels: Record<AutoAccountingChannel, boolean>
 }
 

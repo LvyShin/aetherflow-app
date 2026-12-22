@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import { useLocalDay } from '../../../shared/composables/use_local_day'
 import { useTransactionStore } from '../../transactions/stores/use_transaction_store'
 import {
   DEFAULT_AI_CONFIG,
@@ -18,11 +19,13 @@ import type {
 } from '../models/settings'
 import { syncLocalNotifications } from '../../auto_accounting/services/local_notification_scheduler'
 import { SqliteSettingsRepository } from '../repositories/sqlite_settings_repository'
+import { accountingDaysThrough, startAccountingIfNeeded, toggleAccountingDays } from '../services/auto_accounting_days'
 
 const repository = new SqliteSettingsRepository()
 
 export const useSettingsStore = defineStore('settings', () => {
   const transactionStore = useTransactionStore()
+  const { today, refresh } = useLocalDay()
   const autoAccounting = ref<AutoAccountingSettings>(structuredClone(DEFAULT_AUTO_ACCOUNTING))
   const notifications = ref<NotificationSettings>(structuredClone(DEFAULT_NOTIFICATIONS))
   const features = ref<FeatureSettings>(structuredClone(DEFAULT_FEATURES))
@@ -34,11 +37,7 @@ export const useSettingsStore = defineStore('settings', () => {
   let notificationsSynced = false
   let initializePromise: Promise<void> | null = null
 
-  const autoAccountingDays = computed(() => {
-    if (!autoAccounting.value.enabled) return 0
-    const startedAt = autoAccounting.value.startedAt ?? Date.now()
-    return Math.max(1, Math.floor((Date.now() - startedAt) / 86_400_000) + 1)
-  })
+  const autoAccountingDays = computed(() => accountingDaysThrough(autoAccounting.value, today.value).days)
 
   const monthlyBudgetYuan = computed(() =>
     budget.value.monthlyBudgetCents == null
@@ -47,6 +46,7 @@ export const useSettingsStore = defineStore('settings', () => {
   )
 
   async function initialize(): Promise<void> {
+    refresh()
     if (initialized) return
     if (initializePromise) return initializePromise
     initializePromise = doInitialize()
@@ -69,8 +69,7 @@ export const useSettingsStore = defineStore('settings', () => {
       features.value = snapshot.features
       ai.value = snapshot.ai
       budget.value = snapshot.budget
-      if (autoAccounting.value.enabled && !autoAccounting.value.startedAt) {
-        autoAccounting.value.startedAt = Date.now()
+      if (startAccountingIfNeeded(autoAccounting.value, refresh())) {
         await persist()
       }
       if (features.value.privacyMaskDefault && !transactionStore.privacyMode) {
@@ -99,10 +98,9 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   async function setAutoAccountingEnabled(enabled: boolean): Promise<void> {
-    autoAccounting.value.enabled = enabled
-    if (enabled && !autoAccounting.value.startedAt) {
-      autoAccounting.value.startedAt = Date.now()
-    }
+    if (!initialized) await initialize()
+    if (!initialized || enabled === autoAccounting.value.enabled) return
+    toggleAccountingDays(autoAccounting.value, enabled, refresh())
     await persist()
   }
 

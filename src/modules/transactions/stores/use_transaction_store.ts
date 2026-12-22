@@ -10,6 +10,7 @@ import type {
 import { SqliteTransactionRepository } from '../repositories/sqlite_transaction_repository'
 import type { ReconciliationBatch, ReconciliationReview } from '../services/reconciliation'
 import { formatCents } from '../../../shared/utils/money'
+import { useLocalDay } from '../../../shared/composables/use_local_day'
 import {
   calculateTransactionTotals,
   groupTransactionsByDay,
@@ -27,24 +28,27 @@ export const useTransactionStore = defineStore('transactions', () => {
   const error = ref('')
   let initialized = false
 
-  const now = new Date()
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const tomorrowStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
-  const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+  const { today } = useLocalDay()
 
   const filteredTransactions = computed(() => {
     if (selectedAccountId.value === 'ALL') return transactions.value
     return transactions.value.filter((transaction) => transaction.accountId === selectedAccountId.value)
   })
 
-  const groupedTransactions = computed(() => groupTransactionsByDay(filteredTransactions.value))
-  const todayTotals = computed(() =>
-    calculateTransactionTotals(transactions.value, todayStart, tomorrowStart),
+  const groupedTransactions = computed(() =>
+    groupTransactionsByDay(filteredTransactions.value, new Date(today.value)),
   )
-  const monthTotals = computed(() =>
-    calculateTransactionTotals(transactions.value, monthStart, nextMonthStart),
-  )
+  const todayTotals = computed(() => {
+    const start = new Date(today.value)
+    const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)
+    return calculateTransactionTotals(transactions.value, start, end)
+  })
+  const monthTotals = computed(() => {
+    const date = new Date(today.value)
+    const start = new Date(date.getFullYear(), date.getMonth(), 1)
+    const end = new Date(date.getFullYear(), date.getMonth() + 1, 1)
+    return calculateTransactionTotals(transactions.value, start, end)
+  })
 
   async function initialize(): Promise<void> {
     if (initialized || loading.value) return
