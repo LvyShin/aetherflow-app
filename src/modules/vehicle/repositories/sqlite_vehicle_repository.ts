@@ -138,6 +138,31 @@ export class SqliteVehicleRepository implements VehicleRepository {
     await this.persist()
   }
 
+  async clearAllVehicleData(): Promise<void> {
+    const now = Date.now()
+    this.getDatabase().transaction(() => {
+      this.getDatabase().run(
+        `UPDATE vehicles
+         SET is_deleted = 1, updated_at = ?, version = version + 1
+         WHERE is_deleted = 0`,
+        [now],
+      )
+      this.getDatabase().run(
+        `UPDATE fuel_logs
+         SET is_deleted = 1, updated_at = ?, version = version + 1
+         WHERE is_deleted = 0`,
+        [now],
+      )
+      this.getDatabase().run(
+        `UPDATE maintenance_logs
+         SET is_deleted = 1, updated_at = ?, version = version + 1
+         WHERE is_deleted = 0`,
+        [now],
+      )
+    })
+    await this.persist()
+  }
+
   async importVehicleLogs(preview: VehicleImportPreview): Promise<VehicleImportResult> {
     const { vehicleId, kind, rows, errors, duplicates } = preview
     if (errors.length) throw new Error('请先修正文件中的错误')

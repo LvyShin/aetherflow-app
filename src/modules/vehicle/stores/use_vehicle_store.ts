@@ -66,6 +66,15 @@ export const useVehicleStore = defineStore('vehicle', () => {
 
   async function initialize(): Promise<void> {
     if (initialized || loading.value) return
+    await loadVehicleState()
+  }
+
+  async function reload(): Promise<void> {
+    initialized = false
+    await loadVehicleState()
+  }
+
+  async function loadVehicleState(): Promise<void> {
     loading.value = true
     error.value = ''
     try {
@@ -80,6 +89,12 @@ export const useVehicleStore = defineStore('vehicle', () => {
     } finally {
       loading.value = false
     }
+  }
+
+  async function clearAllData(): Promise<void> {
+    await repository.initialize()
+    await repository.clearAllVehicleData()
+    await reload()
   }
 
   async function refreshVehicleDetails(): Promise<void> {
@@ -243,6 +258,8 @@ export const useVehicleStore = defineStore('vehicle', () => {
     costSummary,
     recentMaintenanceLabel,
     initialize,
+    reload,
+    clearAllData,
     selectVehicle,
     selectAllVehicles,
     setSubView,

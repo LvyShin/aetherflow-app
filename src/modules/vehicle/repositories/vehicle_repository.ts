@@ -14,6 +14,7 @@ export interface VehicleRepository {
   createVehicle(draft: VehicleDraft): Promise<string>
   updateVehicle(id: string, draft: VehicleDraft): Promise<void>
   deleteVehicle(id: string): Promise<void>
+  clearAllVehicleData(): Promise<void>
   importVehicleLogs(preview: VehicleImportPreview): Promise<VehicleImportResult>
   listFuelLogs(vehicleId: string): Promise<FuelLogEntity[]>
   listAllFuelLogs(): Promise<FuelLogEntity[]>
