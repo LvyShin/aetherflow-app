@@ -26,6 +26,8 @@ describe('模拟系统事件 → 解析 → 实际 SQLite 入账', () => {
 
   it.each([
     ['android.telephony.sms', '95555', '【招商银行】尾号1234卡消费人民币1,234.56元，余额2345元', '短信自动记账', 123456, 'account:bank'],
+    ['android.telephony.sms', '10086', '【中国移动】套餐已扣费18.00元', '短信自动记账', 1800, 'account:platform'],
+    ['android.telephony.sms', '95188', '【支付宝】您已支付25.00元', '短信自动记账', 2500, 'account:alipay'],
     ['com.tencent.mm', '微信支付', '向测试商户支付12.34元', '微信通知记账', 1234, 'account:wechat'],
     ['com.eg.android.AlipayGphone', '支付宝', '支付成功，付款金额：¥41.20', '支付宝通知记账', 4120, 'account:alipay'],
     ['com.unionpay', '云闪付', '尾号1234卡消费人民币52.00元', '云闪付通知记账', 5200, 'account:card'],
@@ -41,6 +43,57 @@ describe('模拟系统事件 → 解析 → 实际 SQLite 入账', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ sourceTag, accountId, flowType: 'EXPENSE' })
     expect(rows[0].remark).not.toContain('余额')
+  })
+
+  it.each([
+    ['android.telephony.sms', '10600009999', '【示例农信】尾号6677账户存现人民币3,001.00元，余额9999元', 300100, '短信自动记账', 'account:card'],
+    ['com.tencent.mm', '微信（分身）', '[2条] 微信收款助手：二维码收款到账￥31.02', 3102, '微信通知记账', 'account:wechat'],
+    ['com.eg.android.AlipayGphone', '支付宝', '收到一笔转账，金额：31.03元', 3103, '支付宝通知记账', 'account:alipay'],
+    ['com.unionpay', '云闪付', '银联收款成功，实收31.04元', 3104, '云闪付通知记账', 'account:card'],
+    ['com.jingdong.app.mall', '京东支付', '退款已到账，退款金额31.05元', 3105, '京东通知记账', 'account:platform'],
+    ['com.taobao.taobao', '淘宝', '退款成功，退款金额31.06元，原支付金额55元', 3106, '淘宝通知记账', 'account:platform'],
+    ['com.sankuai.meituan', '美团外卖', '退款成功，退款金额31.07元，已退至支付宝', 3107, '美团通知记账', 'account:alipay'],
+    ['com.ss.android.ugc.aweme', '抖音支付', '退款到账31.08元', 3108, '抖音通知记账', 'account:platform'],
+  ])('%s 收款或已到账退款只入账一次', async (pkg, title, text, amount, sourceTag, accountId) => {
+    const event = payment(pkg, title, text)
+    expect(await handlePaymentEvent(event)).toBe('inserted')
+    expect(await handlePaymentEvent(event)).toBe('duplicate')
+    const rows = (await repository.listTransactions()).filter(row => row.amount === amount)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ sourceTag, accountId, flowType: 'INCOME' })
+    expect(rows[0].remark).not.toContain('余额')
+  })
+
+  it.each([
+    ['android.telephony.sms', '10600009999', '【示例农信】您正在转账200元，动态口令123456'],
+    ['com.tencent.mm', '微信（分身）', '[2条] 好友：我向你转账200元'],
+    ['com.tencent.mm', '微信支付', '转账200元，等待对方收款'],
+    ['com.eg.android.AlipayGphone', '支付宝', '今日收款金额200元，共3笔'],
+    ['com.unionpay', '云闪付', '消费提醒，尾号1234卡可用余额200元'],
+    ['com.jingdong.app.mall', '京东支付', '白条待还款200元'],
+    ['com.taobao.taobao', '淘宝', '订单待付款，实付金额200元'],
+    ['com.sankuai.meituan', '美团', '下单预计实付200元'],
+    ['com.ss.android.ugc.aweme', '抖音支付', '退款申请处理中，退款金额200元'],
+  ])('%s 非成交消息不写账本', async (pkg, title, text) => {
+    const before = await repository.listTransactions()
+    expect(await handlePaymentEvent(payment(pkg, title, text))).toBe('unparsed')
+    expect(await repository.listTransactions()).toEqual(before)
+  })
+
+  it('模拟主号扫码付款凭证与转账完成通知，保留各自的投递时间', async () => {
+    const scan = payment('com.tencent.mm', '微信支付', '交易凭证\n交易类型：扫二维码付款-给测试摊位\n付款金额：￥80.00')
+    const transfer = payment('com.tencent.mm', '微信', '微信支付助手：转账完成，转给测试收款人 200元')
+    scan.postedAt = new Date(2026, 11, 20, 12, 55).getTime()
+    transfer.postedAt = new Date(2026, 11, 20, 16, 45).getTime()
+    expect(await handlePaymentEvent(scan)).toBe('inserted')
+    expect(await handlePaymentEvent(transfer)).toBe('inserted')
+    const rows = (await repository.listTransactions()).filter(row => [8000, 20000].includes(row.amount))
+    expect(rows).toHaveLength(2)
+    const common = { accountId: 'account:wechat', flowType: 'EXPENSE', sourceTag: '微信通知记账' }
+    expect(rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ...common, amount: 8000, merchant: '测试摊位', transactedAt: scan.postedAt }),
+      expect.objectContaining({ ...common, amount: 20000, merchant: '测试收款人', transactedAt: transfer.postedAt }),
+    ]))
   })
 
   it('同一笔平台、钱包、银行短信一对一关联，同额第二笔和反向交易不合并', async () => {

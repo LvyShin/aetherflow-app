@@ -58,7 +58,11 @@ export function sourceTagForChannel(channel: AutoAccountingChannel): string {
 
 export function accountIdForChannel(channel: AutoAccountingChannel, text = ''): string {
   if (channel === 'sms' || channel === 'unionpay') {
-    return /招商银行|招行|^95555\b/.test(text) ? 'account:bank' : 'account:card'
+    if (/招商银行|招行|^(?:\+?86)?95555\b/.test(text)) return 'account:bank'
+    // 服务短信还可能来自钱包、运营商等，不能一律挂在银行卡账户下。
+    if (channel === 'unionpay' || /银行|农信|信用社|储蓄卡|信用卡|借记卡|尾号|^(?:\+?86)?(?:955|96)\d+\b/.test(text)) {
+      return 'account:card'
+    }
   }
   if (channel === 'wechat' || channel === 'alipay') return `account:${channel}`
   if (/微信支付|微信付款/.test(text)) return 'account:wechat'
