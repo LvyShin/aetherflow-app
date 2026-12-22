@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { AutoAccounting } from '../../../plugins/auto_accounting'
 import { getPlatformName } from '../../../shared/platform/native_runtime'
 import { formatCents } from '../../../shared/utils/money'
 import { useTransactionStore } from '../../transactions/stores/use_transaction_store'
-import type { ReconciliationReview } from '../../transactions/services/reconciliation'
+import { isReviewExpired, type ReconciliationReview } from '../../transactions/services/reconciliation'
 import { prepareBillReview, prepareSmsReview } from '../services/reconciliation_sources'
 
 const ledger = useTransactionStore()
@@ -15,11 +15,19 @@ const selected = ref<string[]>([])
 const busy = ref(false)
 const message = ref('')
 const error = ref('')
-const sources = { sms: '银行短信', wechat: '微信账单', alipay: '支付宝账单' }
+const sources = { sms: '短信', wechat: '微信账单', alipay: '支付宝账单' }
 const dates = new Intl.DateTimeFormat('zh-CN', {
-  month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+  year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 })
 const pending = computed(() => review.value?.rows.filter(r => r.status === 'missing' || r.status === 'possible') ?? [])
+const candidateCounts = computed(() => {
+  const counts = new Map<string, number>()
+  for (const { matches } of pending.value) {
+    for (const match of matches) counts.set(match.id, (counts.get(match.id) ?? 0) + 1)
+  }
+  return counts
+})
 const known = computed(() => review.value?.rows.filter(r => r.status === 'known').length ?? 0)
 const deleted = computed(() => review.value?.rows.filter(r => r.status === 'deleted').length ?? 0)
 const summary = computed(() => {
@@ -45,6 +53,26 @@ function reset(): void {
   error.value = ''
   message.value = ''
 }
+
+function expireIfNeeded(): boolean {
+  if (!review.value || !isReviewExpired(review.value.batch)) return false
+  review.value = undefined
+  selected.value = []
+  error.value = '对账日期已变化，预览已过期，请重新核对。'
+  return true
+}
+
+watch(review, (current, _, onCleanup) => {
+  if (!current || expireIfNeeded()) return
+  const midnight = new Date(current.batch.end)
+  midnight.setHours(24, 0, 0, 0)
+  const timer = window.setTimeout(expireIfNeeded, midnight.getTime() - Date.now())
+  document.addEventListener('visibilitychange', expireIfNeeded)
+  onCleanup(() => {
+    window.clearTimeout(timer)
+    document.removeEventListener('visibilitychange', expireIfNeeded)
+  })
+})
 
 async function scan(file?: File): Promise<void> {
   if (busy.value) return
@@ -75,7 +103,7 @@ function chooseFile(event: Event): void {
 
 async function commit(): Promise<void> {
   const current = review.value
-  if (!current || busy.value || !selected.value.length || ledger.privacyMode) return
+  if (!current || busy.value || !selected.value.length || ledger.privacyMode || expireIfNeeded()) return
   if (!window.confirm(`确认补录 ${selected.value.length} 笔？${summary.value}。不会修改或删除已有流水。`)) return
   busy.value = true
   error.value = ''
@@ -88,7 +116,7 @@ async function commit(): Promise<void> {
   } finally {
     selected.value = []
     try {
-      review.value = await ledger.reviewPayments(current.batch)
+      if (review.value && !expireIfNeeded()) review.value = await ledger.reviewPayments(current.batch)
     } catch {
       review.value = undefined
       error.value = '未能刷新对账结果，请返回账本确认后再操作'
@@ -104,34 +132,46 @@ async function commit(): Promise<void> {
       <strong>近三天对账补录</strong>
       <button v-if="review" :disabled="busy" @click="reset">清空预览</button>
     </header>
-    <p>对比前天零点至今的流水。每次核对一个来源，仅在本机处理，勾选并确认后才入账。</p>
+    <p>按本地时间核对前天零点至查询时刻的流水。每次只核对一个来源，勾选并确认后才入账。</p>
     <p v-if="ledger.privacyMode">请先在账本关闭金额隐藏，再核对明细。</p>
     <template v-else>
       <div class="actions">
-        <button v-if="android" :disabled="busy" @click="scan()">核对银行短信</button>
+        <button v-if="android" :disabled="busy" @click="scan()">核对短信</button>
         <button :disabled="busy" @click="picker?.click()">选择微信 / 支付宝账单</button>
         <input ref="picker" hidden type="file" accept=".csv,.xls,.xlsx" @change="chooseFile" />
       </div>
       <p>支持官方 CSV、XLS、XLSX 文件（≤ 1 MB）。请选择覆盖近三天的完整账单。</p>
+      <p v-if="android">本机每次最多返回最新 500 条候选短信。短信时间可能与交易时间不同，不能覆盖所有收支。</p>
       <p v-if="busy" role="status">正在处理，请稍候…</p>
       <p v-if="error" role="alert">{{ error }}</p>
       <p v-if="message" role="status">{{ message }}</p>
       <template v-if="review">
-        <strong>{{ sources[review.batch.channel] }} · {{ dates.format(review.batch.start) }} 至 {{ dates.format(review.batch.end) }}</strong>
-        <p>已匹配 {{ known }} · 已删除不恢复 {{ deleted }} · 待核对 {{ pending.length }} · 范围外、过滤或解析失败 {{ review.batch.ignored }}</p>
-        <p v-if="review.batch.truncated" role="alert">短信超过上限，仅核对最新 500 条候选短信。</p>
+        <strong>{{ sources[review.batch.channel] }} · 核对范围：{{ dates.format(review.batch.start) }} 至 {{ dates.format(review.batch.end) }}</strong>
+        <p v-if="review.batch.earliestAt !== null && review.batch.latestAt !== null">
+          {{ review.batch.channel === 'sms' ? '候选短信' : '文件有效流水' }}首末时间：
+          {{ dates.format(review.batch.earliestAt) }} 至 {{ dates.format(review.batch.latestAt) }}，不代表期间记录完整。
+        </p>
+        <p>已匹配 {{ known }} · 已删除不恢复 {{ deleted }} · 待核对 {{ pending.length }}</p>
+        <p>未解析 {{ review.batch.unparsed }} · 已过滤 {{ review.batch.filtered }} · 范围外 {{ review.batch.outside }} · 重复 {{ review.batch.duplicates }}</p>
+        <p v-if="review.batch.truncated" role="alert">短信超过上限，仅返回最新 {{ review.rows.length + review.batch.ignored }} 条候选短信，更早记录可能遗漏。</p>
+        <p v-if="review.batch.unparsed" role="alert">未解析的记录未参与核对，请对照原始凭证检查。</p>
+        <p v-if="review.batch.channel !== 'sms'">退款、未完成及不计收支等记录不参与核对。统计包含整个文件的跳过行。</p>
         <p v-if="!review.rows.length">未找到可核对的交易，不代表没有漏记。</p>
+        <p v-if="candidateCounts.size">同额候选仅供核实，包括同日手记和前后 30 分钟内的相邻流水，可能跨日。</p>
         <div v-for="{ draft, status, matches, similarInBatch } in pending" :key="draft.externalId" class="row">
           <header>
             <strong>{{ status === 'possible' ? '同额待辨认' : '疑似漏记' }}</strong>
             <b>{{ draft.flowType === 'INCOME' ? '收入' : '支出' }} ¥{{ formatCents(draft.amount) }}</b>
           </header>
-          <p>{{ describe(draft) }}</p>
+          <p><template v-if="draft.sourceRow">账单第 {{ draft.sourceRow }} 行 · </template>{{ describe(draft) }}</p>
           <p v-if="review.batch.channel === 'sms'">{{ draft.remark }}</p>
           <p v-if="similarInBatch">本批还有同额交易，请核对是否为重复回执。</p>
           <details v-if="matches[0]">
             <summary>账本有 {{ matches.length }} 笔同额记录 · 最近 {{ dates.format(matches[0].transactedAt) }}</summary>
-            <p v-for="match in matches" :key="match.id">{{ describe(match) }}</p>
+            <p v-for="match in matches" :key="match.id">
+              {{ describe(match) }} · {{ match.sourceTag }}
+              <strong v-if="(candidateCounts.get(match.id) ?? 0) > 1">（同一笔账本记录对应多个候选，请逐笔核实）</strong>
+            </p>
           </details>
           <label>
             <input v-model="selected" type="checkbox" :value="draft.externalId" :disabled="busy" />
@@ -143,8 +183,8 @@ async function commit(): Promise<void> {
           <button class="primary" :disabled="busy || !selected.length" @click="commit">确认补录 {{ selected.length }} 笔</button>
         </template>
         <details v-if="review.ledgerOnly.length">
-          <summary>账本有、当前凭证未匹配（{{ review.ledgerOnly.length }}）</summary>
-          <p>也可能是凭证不完整或支付渠道不同，请核实原始账单。不会自动删除或调整。</p>
+          <summary>账本中未精确匹配的同源记录（{{ review.ledgerOnly.length }}）</summary>
+          <p>包含上面的同额候选，不能据此认定重复。请核实原始凭证，不会自动删除或调整。</p>
           <div v-for="row in review.ledgerOnly" :key="row.id" class="row">
             <strong>{{ row.flowType === 'INCOME' ? '收入' : '支出' }} ¥{{ formatCents(row.amount) }}</strong>
             <p>{{ describe(row) }} · {{ row.sourceTag }}</p>

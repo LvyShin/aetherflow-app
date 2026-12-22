@@ -174,16 +174,29 @@ export class SqliteTransactionRepository implements TransactionRepository {
   }
 
   reviewPayments(batch: ReconciliationBatch): ReconciliationReview {
+    // 编辑可能将流水移出三天窗口。指纹与同渠道单号必须全库复核，包含已删除流水。
+    // 使用 JSON 数组绑定，避免大账单超过 SQLite 参数上限。
+    const fingerprints = batch.drafts.map(draft => draft.externalId)
+    const references = batch.drafts.map(draft => draft.paymentReceipt?.reference).filter(Boolean)
     const evidence = this.getDatabase().query<LedgerEvidence>(
-      `SELECT t.id, t.version, t.amount, t.flow_type AS flowType, t.transacted_at AS transactedAt,
+      `WITH fingerprints AS (SELECT value FROM json_each(?)),
+            candidates AS (
+              SELECT id FROM transactions WHERE transacted_at BETWEEN ? AND ?
+              UNION SELECT id FROM transactions WHERE external_id IN (SELECT value FROM fingerprints)
+              UNION SELECT transaction_id FROM payment_receipts WHERE fingerprint IN (SELECT value FROM fingerprints)
+              UNION SELECT transaction_id FROM payment_receipts
+                     WHERE channel = ? AND reference_hash IN (SELECT value FROM json_each(?))
+            )
+       SELECT t.id, t.version, t.amount, t.flow_type AS flowType, t.transacted_at AS transactedAt,
               t.account_id AS accountId, COALESCE(t.merchant, '') AS merchant,
               COALESCE(t.source_tag, '') AS sourceTag,
               t.external_id AS externalId, t.is_deleted AS deleted,
               r.fingerprint, r.reference_hash AS reference, r.channel
          FROM transactions t LEFT JOIN payment_receipts r ON r.transaction_id = t.id
-        WHERE t.transacted_at BETWEEN ? AND ?
-        ORDER BY t.transacted_at DESC, t.id`,
-      [batch.start - REVIEW_WINDOW_MS, batch.end + REVIEW_WINDOW_MS],
+        WHERE t.id IN (SELECT id FROM candidates)
+        ORDER BY t.transacted_at DESC, t.id, r.channel`,
+      [JSON.stringify(fingerprints), batch.start - REVIEW_WINDOW_MS, batch.end + REVIEW_WINDOW_MS,
+        batch.channel, JSON.stringify(references)],
     )
     return comparePayments(batch, evidence)
   }
