@@ -8,7 +8,7 @@ import type {
 } from '../models/bill_import'
 import { formatCentsPlain } from '../../../shared/utils/money'
 import { parseBillAmount } from '../utils/amount'
-import { parseBillTimestamp } from '../utils/datetime'
+import { billFingerprintTime, parseBillTimestamp } from '../utils/datetime'
 import { createBillFingerprint } from './fingerprint'
 
 interface MappedRows {
@@ -49,7 +49,8 @@ export async function mapBillRows(
       issues.push({ row: sourceRow, message: '金额为空或格式无效' })
       continue
     }
-    const transactedAt = parseBillTimestamp(readCell(row, detection.columns.time))
+    const rawTime = readCell(row, detection.columns.time)
+    const transactedAt = parseBillTimestamp(rawTime)
     if (!transactedAt) {
       issues.push({ row: sourceRow, message: '交易时间格式无法识别' })
       continue
@@ -69,7 +70,7 @@ export async function mapBillRows(
     const externalId = await createBillFingerprint([
       detection.channel,
       rawTransactionId || 'no-transaction-id',
-      transactedAt,
+      billFingerprintTime(rawTime, transactedAt),
       formatCentsPlain(amount),
       flowType,
       merchant,
