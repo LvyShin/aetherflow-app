@@ -8,6 +8,7 @@ import {
   encodeSnapshotToBackupJson,
 } from '../services/backup_codec'
 import { downloadTextFile, readTextFile } from '../services/download_helper'
+import { exportFullSnapshot, restoreFullBackup } from '../services/full_data'
 
 const store = useTransactionStore()
 const busy = ref(false)
@@ -17,7 +18,7 @@ const fileInput = ref<HTMLInputElement | null>(null)
 
 async function exportFullBackup(): Promise<void> {
   await runAction(async () => {
-    const snapshot = await store.exportBackup()
+    const snapshot = await exportFullSnapshot()
     const content = encodeSnapshotToBackupJson(snapshot)
     const fileName = buildBackupFileName()
     await downloadTextFile(fileName, content, 'application/json')
@@ -48,7 +49,7 @@ async function handleRestoreFile(event: Event): Promise<void> {
 
   if (
     !window.confirm(
-      '恢复备份会覆盖当前本地账本。请确认已导出最新备份。是否继续？',
+      '恢复备份会覆盖当前记账、随礼借贷、车主模式和本机设置。请确认已导出最新备份。是否继续？',
     )
   ) {
     return
@@ -57,8 +58,8 @@ async function handleRestoreFile(event: Event): Promise<void> {
   await runAction(async () => {
     const raw = await readTextFile(file)
     const snapshot = decodeBackupJsonToSnapshot(raw)
-    await store.restoreBackup(snapshot)
-    message.value = `已从 ${file.name} 恢复本地账本`
+    await restoreFullBackup(snapshot)
+    message.value = `已从 ${file.name} 恢复全部模块数据`
   })
 }
 
@@ -83,7 +84,7 @@ async function runAction(action: () => Promise<void>): Promise<void> {
       <span class="eyebrow">数据安全</span>
       <h2>备份、导出与恢复</h2>
       <p>
-        完整备份包含 SQLite 快照，可用于一键恢复。流水 JSON 便于查阅和迁移，不能直接用于完整恢复。
+        完整备份包含记账、个人随礼、个人借贷、车主模式和本机设置，可用于一键恢复。流水 JSON 便于查阅和迁移，不能直接用于完整恢复。
       </p>
     </section>
 
@@ -92,7 +93,7 @@ async function runAction(action: () => Promise<void>): Promise<void> {
         <span class="item-icon">⇪</span>
         <span>
           <strong>导出完整备份</strong>
-          <small>包含数据库快照，支持原样恢复</small>
+          <small>包含记账、随礼借贷、车主模式和本机设置</small>
         </span>
         <b>›</b>
       </button>
@@ -108,7 +109,7 @@ async function runAction(action: () => Promise<void>): Promise<void> {
         <span class="item-icon">↺</span>
         <span>
           <strong>从完整备份恢复</strong>
-          <small>覆盖当前本地账本，请先确认已备份</small>
+          <small>覆盖当前全部模块数据，请先确认已备份</small>
         </span>
         <b>›</b>
       </button>
