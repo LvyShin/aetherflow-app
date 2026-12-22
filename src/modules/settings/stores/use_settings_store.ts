@@ -57,6 +57,11 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
+  async function reload(): Promise<void> {
+    initialized = false
+    await initialize()
+  }
+
   async function doInitialize(): Promise<void> {
     loading.value = true
     error.value = ''
@@ -154,6 +159,7 @@ export const useSettingsStore = defineStore('settings', () => {
     autoAccountingDays,
     monthlyBudgetYuan,
     initialize,
+    reload,
     setAutoAccountingEnabled,
     setAutoAccountingChannel,
     patchNotifications,
