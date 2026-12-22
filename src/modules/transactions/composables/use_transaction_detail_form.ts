@@ -17,6 +17,7 @@ interface DetailFormOptions {
 export function useTransactionDetailForm(options: DetailFormOptions) {
   const editingField = ref<DetailEditingField>(null)
   const amountYuan = ref(0)
+  const syncToVehicle = ref(false)
   const draft = reactive<TransactionDraft>({
     accountId: '',
     categoryId: '',
@@ -48,6 +49,7 @@ export function useTransactionDetailForm(options: DetailFormOptions) {
     (transaction) => {
       Object.assign(draft, toDraft(transaction))
       amountYuan.value = centsToYuan(transaction.amount)
+      syncToVehicle.value = transaction.isVehicleExpense
       editingField.value = null
     },
     { immediate: true },
@@ -68,7 +70,12 @@ export function useTransactionDetailForm(options: DetailFormOptions) {
     draft.amount = amount
     return {
       ...draft,
-      ...expenseLink(selectedPrimaryId.value, draft.vehicleId ?? null, options.transaction.value),
+      ...expenseLink(
+        selectedPrimaryId.value,
+        draft.vehicleId ?? null,
+        options.transaction.value,
+        syncToVehicle.value,
+      ),
       amount,
       sourceTag: account?.name ?? draft.sourceTag,
     }
@@ -78,6 +85,7 @@ export function useTransactionDetailForm(options: DetailFormOptions) {
     editingField,
     draft,
     amountYuan,
+    syncToVehicle,
     primaryCategories,
     subcategories,
     selectedPrimaryId,

@@ -29,11 +29,38 @@ export function expenseOptions(categories: CategoryEntity[]) {
   return [...options].map(([label, id]) => ({ label, id })).sort((a, b) => rank(a.label) - rank(b.label))
 }
 
-/** 交通流水改为非交通分类时解除关联，避免旧标记使其仍计入车主统计。 */
-export function expenseLink(primaryId: string, vehicleId: string | null, previous?: TransactionView | null) {
-  const keepLegacy = previous?.isVehicleExpense && previous.primaryCategoryId === primaryId
-  const linked = primaryId === transportId || !!keepLegacy
+export function isTransportExpense(row: Pick<TransactionView, 'flowType' | 'primaryCategoryId'>): boolean {
+  return row.flowType === 'EXPENSE' && row.primaryCategoryId === transportId
+}
+
+/** 交通账单需显式绑定后才计入车主支出；改成非交通分类时解除关联。 */
+export function expenseLink(
+  primaryId: string,
+  vehicleId: string | null,
+  previous?: TransactionView | null,
+  syncToVehicle = previous?.isVehicleExpense ?? false,
+) {
+  const linked = primaryId === transportId && syncToVehicle
   return { isVehicleExpense: linked, vehicleId: linked ? vehicleId : null }
+}
+
+export function vehicleBindDraft(
+  row: TransactionView,
+  vehicleId: string | null,
+  syncToVehicle: boolean,
+): TransactionDraft {
+  return {
+    accountId: row.accountId,
+    categoryId: row.categoryId,
+    amount: row.amount,
+    flowType: 'EXPENSE',
+    transactedAt: row.transactedAt,
+    merchant: row.merchant,
+    remark: row.remark,
+    sourceTag: row.sourceTag,
+    giftReturned: row.giftReturned,
+    ...expenseLink(row.primaryCategoryId, vehicleId, row, syncToVehicle),
+  }
 }
 
 export function expenseDay(timestamp: number): string {

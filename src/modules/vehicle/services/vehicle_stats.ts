@@ -7,7 +7,7 @@ import type {
   VehiclePeriodMode,
 } from '../models/vehicle'
 import { calculateAverageConsumption } from './automotive_engine'
-import { expenseLabel, transportId } from './vehicle_expense'
+import { expenseLabel } from './vehicle_expense'
 
 type Expense = Pick<TransactionView, 'vehicleId' | 'transactedAt' | 'amount' | 'subcategoryName'>
 
@@ -33,13 +33,12 @@ export function buildVehicleCostSummary(input: {
   )
   // 车主统计以记录为准，已联动到收支账本的同一笔费用不再叠加。
   const linked = new Set([...vehicleFuelLogs, ...maintenance].map((log) => log.transactionId).filter(Boolean))
-  // 历史账单没有车主标记。只在唯一载具时推断归属，多车时留在全部载具下供用户指定。
+  // 只有显式绑定到车主模式的交通账单才计入。未指定载具时，仅在唯一载具下推断归属。
   const ids = Object.keys(input.vehicleNames ?? {})
   const onlyVehicle = ids.length === 1 ? ids[0] : null
   const expenses: TransactionView[] = []
   for (const row of input.transactions) {
-    if (row.flowType !== 'EXPENSE' || linked.has(row.id)) continue
-    if (!row.isVehicleExpense && row.primaryCategoryId !== transportId) continue
+    if (row.flowType !== 'EXPENSE' || linked.has(row.id) || !row.isVehicleExpense) continue
     const vehicleId = row.vehicleId ?? onlyVehicle
     if (scopedVehicleId !== null && vehicleId !== scopedVehicleId) continue
     expenses.push(row.vehicleId === vehicleId ? row : { ...row, vehicleId })

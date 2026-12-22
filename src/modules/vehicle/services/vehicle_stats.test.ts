@@ -115,7 +115,7 @@ describe('buildVehicleCostSummary', () => {
     expect(summary.vehicleRanks[0]?.vehicleId).toBe('vehicle:enclave')
   })
 
-  it('全部载具包含未指定车辆的历史交通支出，不计入其他支出和收入', () => {
+  it('全部载具只计入已绑定的交通支出，不计入未绑定账单、其他支出和收入', () => {
     const summary = buildVehicleCostSummary({
       transactions: [
         transaction({ id: 'tx-a', amount: 5000, vehicleId: 'vehicle:a' }),
@@ -123,6 +123,12 @@ describe('buildVehicleCostSummary', () => {
         transaction({
           id: 'tx-other',
           amount: 9000,
+          isVehicleExpense: true,
+          vehicleId: null,
+        }),
+        transaction({
+          id: 'unbound',
+          amount: 12000,
           isVehicleExpense: false,
           vehicleId: null,
         }),
@@ -164,7 +170,7 @@ describe('buildVehicleCostSummary', () => {
   it('车险别名合并，费用与补能合计，单车推断不修改流水，多车不重复分摊', () => {
     const original = transaction({
       id: 'insurance', categoryId: 'category:custom:insurance', subcategoryName: '保险',
-      vehicleId: null, isVehicleExpense: false, amount: 376092,
+      vehicleId: null, isVehicleExpense: true, amount: 376092,
     })
     const input = {
       vehicleId: 'only', vehicleNames: { only: '家用车' }, mode: 'MONTH' as const, year: 2026, month: 9,

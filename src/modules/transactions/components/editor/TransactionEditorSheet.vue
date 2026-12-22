@@ -73,7 +73,7 @@ const headerDateLabel = computed(() => {
 })
 
 function submit(): void {
-  if (isTraffic.value && vehicleStore.vehicles.length === 1 && !form.vehicleId) {
+  if (isTraffic.value && form.syncToVehicle && vehicleStore.vehicles.length === 1 && !form.vehicleId) {
     form.vehicleId = vehicleStore.vehicles[0].id
   }
   const draft = buildDraft()
@@ -103,7 +103,11 @@ function submit(): void {
     />
 
     <label v-if="isTraffic" class="vehicle-link">
-      同步到车主模式
+      <span>同步到车主模式</span>
+      <input v-model="form.syncToVehicle" type="checkbox" aria-label="同步到车主模式" />
+    </label>
+    <label v-if="isTraffic && form.syncToVehicle" class="vehicle-link">
+      关联载具
       <select v-if="vehicleStore.vehicles.length > 1" v-model="form.vehicleId" aria-label="关联载具">
         <option :value="null">全部载具 · 未指定</option>
         <option v-for="vehicle in vehicleStore.vehicles" :key="vehicle.id" :value="vehicle.id">
@@ -150,6 +154,12 @@ function submit(): void {
   color: var(--primary);
   background: var(--surface);
   border: 0;
+}
+
+.vehicle-link input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
 }
 
 .sheet-header {

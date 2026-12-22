@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { toRef } from 'vue'
+import { computed, toRef, watch } from 'vue'
+import { transportId } from '../../../vehicle/services/vehicle_expense'
+import { useVehicleStore } from '../../../vehicle/stores/use_vehicle_store'
 import type { AccountEntity } from '../../../accounts/models/account'
 import type { CategoryEntity } from '../../../categories/models/category'
 import BaseSheet from '../../../../shared/components/BaseSheet.vue'
@@ -30,6 +32,7 @@ const {
   editingField,
   draft,
   amountYuan,
+  syncToVehicle,
   primaryCategories,
   subcategories,
   selectedPrimaryId,
@@ -43,7 +46,16 @@ const {
   categories: toRef(props, 'categories'),
 })
 
+const vehicleStore = useVehicleStore()
+const isTraffic = computed(() => selectedPrimaryId.value === transportId)
+watch(isTraffic, (active) => {
+  if (active) void vehicleStore.initialize()
+}, { immediate: true })
+
 function saveChanges(): void {
+  if (isTraffic.value && syncToVehicle.value && vehicleStore.vehicles.length === 1 && !draft.vehicleId) {
+    draft.vehicleId = vehicleStore.vehicles[0].id
+  }
   const draftPayload = buildDraft()
   editingField.value = null
   emit('save', draftPayload)
@@ -116,7 +128,23 @@ function requestDelete(): void {
         :source-tag="transaction.sourceTag"
       />
 
-      <div v-if="editingField" class="inline-actions">
+      <div v-if="isTraffic" class="vehicle-bind">
+        <label>
+          同步到车主模式
+          <input v-model="syncToVehicle" type="checkbox" />
+        </label>
+        <label v-if="syncToVehicle">
+          关联载具
+          <select v-model="draft.vehicleId">
+            <option :value="null">未指定载具</option>
+            <option v-for="vehicle in vehicleStore.vehicles" :key="vehicle.id" :value="vehicle.id">
+              {{ vehicle.name }} {{ vehicle.licensePlate }}
+            </option>
+          </select>
+        </label>
+      </div>
+
+      <div v-if="editingField || isTraffic" class="inline-actions">
         <button class="text-button" type="button" @click="editingField = null">取消</button>
         <button class="primary-small" type="button" :disabled="saving" @click="saveChanges">
           {{ saving ? '保存中…' : '保存修改' }}
@@ -261,6 +289,37 @@ function requestDelete(): void {
   background: transparent;
   color: var(--text);
   font-size: 0.72rem;
+}
+
+.vehicle-bind {
+  display: grid;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.72rem;
+}
+
+.vehicle-bind label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--muted-strong);
+}
+
+.vehicle-bind select {
+  max-width: 62%;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.vehicle-bind input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
 }
 
 .inline-actions {

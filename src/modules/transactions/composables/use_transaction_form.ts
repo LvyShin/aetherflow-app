@@ -22,6 +22,7 @@ export function useTransactionForm(options: TransactionFormOptions) {
     primaryCategoryId: '',
     subcategoryId: '',
     vehicleId: null as string | null,
+    syncToVehicle: false,
     accountId: '',
     transactedAt: Date.now(),
     merchant: '',
@@ -57,6 +58,7 @@ export function useTransactionForm(options: TransactionFormOptions) {
     validationError.value = ''
     const transaction = options.transaction.value
     form.vehicleId = transaction?.vehicleId ?? null
+    form.syncToVehicle = !!transaction?.isVehicleExpense
     if (transaction) {
       const category = options.categories.value.find((item) => item.id === transaction.categoryId)
       form.flowType = transaction.flowType === 'INCOME' ? 'INCOME' : 'EXPENSE'
@@ -76,6 +78,8 @@ export function useTransactionForm(options: TransactionFormOptions) {
     form.transactedAt = Date.now()
     form.merchant = ''
     form.remark = ''
+    form.vehicleId = null
+    form.syncToVehicle = false
     amountText.value = '0'
   }
 
@@ -125,7 +129,7 @@ export function useTransactionForm(options: TransactionFormOptions) {
       merchant: form.merchant,
       remark: form.remark,
       sourceTag: account?.name ?? '手动记账',
-      ...expenseLink(form.primaryCategoryId, form.vehicleId, options.transaction.value),
+      ...expenseLink(form.primaryCategoryId, form.vehicleId, options.transaction.value, form.syncToVehicle),
     }
   }
 

@@ -51,6 +51,11 @@ describe('交通支出与车主模式共用账单', () => {
       ...buildExpenseDraft(input), merchant: '测试保险公司', transactedAt: date,
       sourceTag: '账单导入', isVehicleExpense: false,
     })
+    expect(store.costSummary.totalCost).toBe(0)
+    await ledger.updateTransaction(id, {
+      ...buildExpenseDraft(input), merchant: '测试保险公司', transactedAt: date,
+      sourceTag: '账单导入',
+    })
     expect(store.costSummary.totalCost).toBe(376092)
     const [original] = store.costSummary.expenses
     expect(original.id).toBe(id)
@@ -61,7 +66,7 @@ describe('交通支出与车主模式共用账单', () => {
     expect(store.costSummary.totalCost).toBe(9999)
     const food = 'category:expense:food'
     await ledger.updateTransaction(id, {
-      ...buildExpenseDraft(input, updated), categoryId: food, ...expenseLink(food, null, updated),
+      ...buildExpenseDraft(input, updated), categoryId: food, ...expenseLink(food, null, updated, false),
     })
     expect(store.costSummary.totalCost).toBe(0)
     const carId = await ledger.createTransaction(buildExpenseDraft(input))
