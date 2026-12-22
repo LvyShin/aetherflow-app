@@ -6,7 +6,8 @@ import type { AutoAccountingChannel } from '../models/settings'
 import SettingsToggleRow from '../components/SettingsToggleRow.vue'
 import { useSettingsStore } from '../stores/use_settings_store'
 import { accountingError, processPendingPayments } from '../../auto_accounting/services/auto_accounting_runtime'
-import { AutoAccounting, type AccountingDiagnostics, type SignalReason } from '../../../plugins/auto_accounting'
+import { checkPaymentSamples } from '../../auto_accounting/services/payment_diagnostics'
+import { AutoAccounting, type AccountingDiagnostics, type SignalReason, type SourceDiagnostic } from '../../../plugins/auto_accounting'
 import { getPlatformName } from '../../../shared/platform/native_runtime'
 
 const PaymentReconciliation = defineAsyncComponent(() => import('../../auto_accounting/components/PaymentReconciliation.vue'))
@@ -28,7 +29,7 @@ const connectionLabel = computed(() => {
   if (online.value) return '已连接'
   return state.value.reconnecting ? '重连中…' : '已授权，未连接'
 })
-const outcomes: Record<AccountingDiagnostics['outcome'], string> = {
+const outcomes: Record<SourceDiagnostic['outcome'], string> = {
   none: '尚未捕获支付事件',
   pending: '等待处理',
   inserted: '已入账',
@@ -38,12 +39,14 @@ const outcomes: Record<AccountingDiagnostics['outcome'], string> = {
   unsupported: '暂不支持该来源',
   unparsed: '未确认交易或金额不明确，未自动入账',
   failed: '处理失败，已保留待重试',
+  evicted: '待处理队列已满，请对账',
 }
 const reasons: Record<SignalReason, string> = {
   none: '暂无记录',
   empty: '内容为空',
   filtered: '未匹配交易特征',
   captured: '已捕获',
+  summary: '分组摘要或常驻通知，已跳过',
 }
 const timeFormat = new Intl.DateTimeFormat('zh-CN', {
   month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
@@ -51,6 +54,17 @@ const timeFormat = new Intl.DateTimeFormat('zh-CN', {
 function channelLabel(id: string): string {
   return AUTO_ACCOUNTING_CHANNELS.find((channel) => channel.id === id)?.label ?? '未知来源'
 }
+
+const sourceRows = computed(() => {
+  const sources = state.value?.sources ?? []
+  return AUTO_ACCOUNTING_CHANNELS.flatMap(({ id, label }) => {
+    const local = sources.find(row => row.channel === id && !row.otherProfile)
+    const other = sources.find(row => row.channel === id && row.otherProfile)
+    const rows = [{ label, data: local }]
+    if (other) rows.push({ label: `${label}（分身或其他空间）`, data: other })
+    return rows
+  })
+})
 
 let permissionTimer: ReturnType<typeof setInterval> | null = null
 
@@ -80,9 +94,19 @@ async function refreshDiagnostics(): Promise<void> {
 
 const actions = {
   test: () => AutoAccounting.testListener(),
+  samples: async () => {
+    const { samples } = await AutoAccounting.testSamples()
+    const failed = checkPaymentSamples(samples)
+    feedback.value = failed.length
+      ? `样例未通过：${failed.join('、')}。请以实际账单核对。`
+      : `${AUTO_ACCOUNTING_CHANNELS.length} 个来源的 ${samples.length} 条筛选与金额样例通过。未测试实际送达或写入账本。`
+  },
   reconnect: () => AutoAccounting.reconnectListener(),
   settings: () => AutoAccounting.openNotificationAccessSettings(),
-  sms: () => AutoAccounting.requestSmsPermission(),
+  sms: async () => {
+    const { granted } = await AutoAccounting.requestSmsPermission()
+    if (!granted) feedback.value = '未获得短信接收权限，无法实时接收收支短信。'
+  },
   retry: processPendingPayments,
 }
 
@@ -92,7 +116,7 @@ async function runAction(action: keyof typeof actions): Promise<void> {
   feedback.value = ''
   try {
     await actions[action]()
-    if (action === 'test') feedback.value = '自检通过，已收到测试通知，未生成账单'
+    if (action === 'test') feedback.value = `${timeFormat.format(Date.now())} 本机通知回调成功。未验证第三方通知、短信送达或入账。`
   } catch (error) {
     feedback.value = error instanceof Error ? error.message : '操作失败，请稍后重试'
   } finally {
@@ -140,13 +164,13 @@ async function openChannelSettings(channel: AutoAccountingChannel): Promise<void
         <div class="permission-row">
           <div>
             <strong>通知监听 · {{ connectionLabel }}</strong>
-            <p v-if="online">发送一条静默通知验证回调，不会生成账单。</p>
+            <p v-if="online">只验证本机静默通知回调，不代表微信等应用已发送交易详情。</p>
             <p v-else-if="state.notificationAccess">若重连无效，请在系统设置中关闭再开启通知使用权，并允许应用后台运行。</p>
             <p v-else>请先开启通知使用权。短信接收独立运行。</p>
           </div>
           <button v-if="online" class="action" type="button" :disabled="busy"
             @click="runAction('test')">
-            {{ busy ? '检测中…' : '监听自检' }}
+            监听自检
           </button>
           <button v-else-if="state.notificationAccess" class="action" type="button"
             :disabled="busy || state.reconnecting" @click="runAction('reconnect')">
@@ -158,8 +182,10 @@ async function openChannelSettings(channel: AutoAccountingChannel): Promise<void
           <p v-if="accountingError" role="alert">{{ accountingError }}</p>
           <p v-if="!autoAccounting.enabled" role="status">自动记账已关闭。</p>
           <p v-else-if="disabledSources" role="status">未开启：{{ disabledSources }}。可在下方「来源」中开启。</p>
+          <p v-if="autoAccounting.channels.sms && !state.smsPermission" role="alert">短信来源已开启，但未授权接收短信。</p>
+          <p v-if="state.overflowAt" role="alert">{{ timeFormat.format(state.overflowAt) }} 队列曾满，部分事件未处理，请核对账单。</p>
           <template v-if="state.blockedChannels?.length">
-            <p role="status">以下应用的系统通知已关闭，点击应用名设置。可只开启交易通知，银行卡短信不受影响。</p>
+            <p role="status">以下主应用的系统通知已关闭，点击应用名设置。短信不受影响。</p>
             <div class="channel-actions">
               <button v-for="id in state.blockedChannels" :key="id" class="action" type="button"
                 @click="openChannelSettings(id)">
@@ -183,11 +209,31 @@ async function openChannelSettings(channel: AutoAccountingChannel): Promise<void
             <dt>处理结果</dt>
             <dd>{{ outcomes[state.outcome] }}</dd>
           </dl>
+          <details>
+            <summary>分来源记录 · 通知或短信送达与处理</summary>
+            <div v-for="{ label, data } in sourceRows" :key="label" class="source-status">
+              <strong>{{ label }}</strong>
+              <p v-if="!data">尚无系统回调记录</p>
+              <template v-else>
+                <p>最近回调 {{ timeFormat.format(data.at) }} · {{ reasons[data.reason] }}</p>
+                <p v-if="data.capturedAt">最近交易候选 {{ timeFormat.format(data.capturedAt) }} · {{ outcomes[data.outcome] }}</p>
+              </template>
+            </div>
+          </details>
+          <details v-if="state.recentResults?.length">
+            <summary>近三天处理结果 · {{ state.recentResults.length }} 条</summary>
+            <p>按处理顺序显示最近 50 条，时间为通知发布或短信发送时间，不代表交易时间。仅含已处理完的交易候选。</p>
+            <div v-for="(row, index) in state.recentResults" :key="index" class="source-status">
+              <strong>{{ timeFormat.format(row.at) }} · {{ channelLabel(row.channel) }}{{ row.otherProfile ? '（分身或其他空间）' : '' }}</strong>
+              <p>{{ outcomes[row.outcome] }}</p>
+            </div>
+          </details>
           <button v-if="state.pendingCount" class="action" type="button" :disabled="busy"
             @click="runAction('retry')">
             重试待处理事件（{{ state.pendingCount }}）
           </button>
-          <p>仅显示支持来源的最近记录，不展示通知或短信原文。自检不验证微信等第三方是否发出通知。</p>
+          <button class="action" type="button" :disabled="busy" @click="runAction('samples')">检查各来源解析样例</button>
+          <p>样例不生成账单。分来源记录仅显示最近回调和最近交易候选的处理结果，不展示原文。分身需系统允许跨空间回调。</p>
         </div>
       </section>
       <p class="section-label">系统权限</p>
@@ -209,7 +255,7 @@ async function openChannelSettings(channel: AutoAccountingChannel): Promise<void
         <div class="permission-row">
           <div>
             <strong>短信权限</strong>
-            <p>用于解析银行交易短信</p>
+            <p>识别服务号码发来的收支短信，不依赖通知使用权</p>
           </div>
           <button
             class="action"
@@ -321,6 +367,15 @@ async function openChannelSettings(channel: AutoAccountingChannel): Promise<void
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.diagnostics details {
+  font-size: 0.76rem;
+  color: var(--text);
+}
+
+.source-status {
+  padding-top: 10px;
 }
 
 .diagnostics dl {

@@ -40,7 +40,7 @@ public class SmsPaymentReceiver extends BroadcastReceiver {
 
         String body = bodyBuilder.toString().trim();
         if (TextUtils.isEmpty(body) || TextUtils.isEmpty(sender) || !PaymentSignals.acceptsSms(sender, body)) {
-            PaymentEventStore.filtered(context, "sms", TextUtils.isEmpty(body) ? "empty" : "filtered");
+            PaymentEventStore.filtered(context, "sms", TextUtils.isEmpty(body) ? "empty" : "filtered", false);
             return;
         }
 

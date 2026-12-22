@@ -19,6 +19,10 @@ export class AutoAccountingWeb extends WebPlugin implements AutoAccountingPlugin
     throw this.unimplemented('仅 Android 支持监听自检')
   }
 
+  async testSamples(): Promise<never> {
+    throw this.unimplemented('仅 Android 支持原生筛选自检')
+  }
+
   async openNotificationAccessSettings(): Promise<void> {
     throw this.unimplemented('Web 端不支持通知使用权设置')
   }
@@ -32,7 +36,7 @@ export class AutoAccountingWeb extends WebPlugin implements AutoAccountingPlugin
   }
 
   async reviewBankSms(): Promise<never> {
-    throw this.unimplemented('仅 Android 支持银行短信对账')
+    throw this.unimplemented('仅 Android 支持短信对账')
   }
 
   async getPendingEvents(): Promise<PendingPaymentEventsResult> {

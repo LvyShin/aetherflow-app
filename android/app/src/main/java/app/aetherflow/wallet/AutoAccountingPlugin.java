@@ -44,7 +44,6 @@ import java.util.Map;
 public class AutoAccountingPlugin extends Plugin {
     private static volatile AutoAccountingPlugin instance;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private volatile JSArray blockedChannels;
 
     @Override
     public void load() {
@@ -55,7 +54,6 @@ public class AutoAccountingPlugin extends Plugin {
     @Override
     protected void handleOnResume() {
         super.handleOnResume();
-        blockedChannels = null;
         PaymentListenerConnection.reconnect(getContext());
     }
 
@@ -113,8 +111,7 @@ public class AutoAccountingPlugin extends Plugin {
         result.put("connected", PaymentListenerConnection.connected());
         result.put("reconnecting", PaymentListenerConnection.reconnecting());
         result.put("smsPermission", hasSmsPermission());
-        if (blockedChannels == null) blockedChannels = findBlockedChannels();
-        result.put("blockedChannels", blockedChannels);
+        result.put("blockedChannels", findBlockedChannels());
         call.resolve(result);
     }
 
@@ -173,6 +170,17 @@ public class AutoAccountingPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void testSamples(PluginCall call) {
+        try {
+            JSObject result = new JSObject();
+            result.put("samples", PaymentSamples.check());
+            call.resolve(result);
+        } catch (org.json.JSONException error) {
+            call.reject("无法生成本地自检样例");
+        }
+    }
+
+    @PluginMethod
     public void openNotificationAccessSettings(PluginCall call) {
         Intent intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -202,8 +210,8 @@ public class AutoAccountingPlugin extends Plugin {
     public void reviewBankSms(PluginCall call) {
         // 即使 Android 将短信权限合并授予，也必须逐次获得用户确认。
         mainHandler.post(() -> new AlertDialog.Builder(getActivity())
-            .setTitle("核对近三天银行短信？")
-            .setMessage("系统的读取权限涵盖短信收件箱。本次仅在本机筛选前天零点至今的银行交易短信，不上传、不标为已读，也不会直接写入账本。")
+            .setTitle("核对近三天短信？")
+            .setMessage("系统的读取权限涵盖短信收件箱。本次仅在本机筛选前天零点至今服务号码发送的收支短信，不上传、不标为已读，也不会直接写入账本。")
             .setNegativeButton("取消", (dialog, which) -> call.reject("已取消短信对账"))
             .setOnCancelListener(dialog -> call.reject("已取消短信对账"))
             .setPositiveButton("同意并核对", (dialog, which) -> {

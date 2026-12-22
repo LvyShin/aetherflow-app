@@ -1,8 +1,11 @@
 package app.aetherflow.wallet;
 
 import android.app.Notification;
+import android.app.Person;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Parcelable;
+import android.os.Process;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.text.TextUtils;
@@ -66,7 +69,7 @@ public class PaymentNotificationListener extends NotificationListenerService {
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
-        if (sbn == null || sbn.isOngoing()) {
+        if (sbn == null) {
             return;
         }
         String packageName = sbn.getPackageName();
@@ -79,32 +82,45 @@ public class PaymentNotificationListener extends NotificationListenerService {
             return;
         }
 
+        boolean otherProfile = !Process.myUserHandle().equals(sbn.getUser());
         Notification notification = sbn.getNotification();
-        if (notification != null && (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
+        if (sbn.isOngoing() || notification != null && (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
+            PaymentEventStore.filtered(this, channel, "summary", otherProfile);
+            return;
+        }
         Bundle extras = notification == null ? null : notification.extras;
         if (extras == null) {
-            PaymentEventStore.filtered(this, channel, "empty");
+            PaymentEventStore.filtered(this, channel, "empty", otherProfile);
             return;
         }
 
         String title = safeText(extras.getCharSequence(Notification.EXTRA_TITLE));
         String expandedTitle = safeText(extras.getCharSequence(Notification.EXTRA_TITLE_BIG));
-        if (title.isEmpty() || title.equals("微信") && !expandedTitle.isEmpty()) title = expandedTitle;
-        String text = notificationText(extras, notification.tickerText);
+        Bundle latest = latestMessage(extras);
+        if ("wechat".equals(channel) && PaymentSignals.isWechatApp(title)) {
+            String sender = messageSender(latest);
+            if (!sender.isEmpty()) title = sender;
+            else if (PaymentSignals.isWechatSource(expandedTitle)) title = expandedTitle;
+        } else if (title.isEmpty()) {
+            title = expandedTitle;
+        }
+        String text = latest == null ? notificationText(extras, notification.tickerText)
+            : safeText(latest.getCharSequence("text"));
 
         if (TextUtils.isEmpty(title) && TextUtils.isEmpty(text)) {
-            PaymentEventStore.filtered(this, channel, "empty");
+            PaymentEventStore.filtered(this, channel, "empty", otherProfile);
             return;
         }
 
         // 过滤明显非交易类通知，降低误入账
         if (!PaymentSignals.acceptsNotification(channel, title, text)) {
-            PaymentEventStore.filtered(this, channel, "filtered");
+            PaymentEventStore.filtered(this, channel, "filtered", otherProfile);
             return;
         }
 
         JSObject event = new JSObject();
         event.put("channel", channel);
+        event.put("otherProfile", otherProfile);
         event.put("packageName", packageName);
         event.put("title", title);
         event.put("text", text);
@@ -118,21 +134,28 @@ public class PaymentNotificationListener extends NotificationListenerService {
         return value == null ? "" : value.toString().trim();
     }
 
+    // 消息样式只取最新一条的发送者和正文，避免拼入历史会话或折叠摘要中的旧金额。
+    private static Bundle latestMessage(Bundle extras) {
+        Parcelable[] messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (messages == null || messages.length == 0) return null;
+        Parcelable last = messages[messages.length - 1];
+        return last instanceof Bundle ? (Bundle) last : null;
+    }
+
+    private static String messageSender(Bundle message) {
+        if (message == null) return "";
+        if (Build.VERSION.SDK_INT >= 28) {
+            Parcelable person = message.getParcelable("sender_person");
+            if (person instanceof Person) return safeText(((Person) person).getName());
+        }
+        return safeText(message.getCharSequence("sender"));
+    }
+
     private static String notificationText(Bundle extras, CharSequence ticker) {
         LinkedHashSet<String> parts = new LinkedHashSet<>();
-        // 消息样式携带历史会话，只取最新一条，避免把旧消息的金额拼到新交易。
-        Parcelable[] messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
-        if (messages != null && messages.length > 0) {
-            Parcelable latest = messages[messages.length - 1];
-            if (latest instanceof Bundle) parts.add(safeText(((Bundle) latest).getCharSequence("text")));
-        } else {
-            parts.add(safeText(extras.getCharSequence(Notification.EXTRA_BIG_TEXT)));
-            parts.add(PaymentSignals.receiptLines(extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)));
-        }
+        parts.add(safeText(extras.getCharSequence(Notification.EXTRA_BIG_TEXT)));
+        parts.add(PaymentSignals.receiptLines(extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)));
         parts.add(safeText(extras.getCharSequence(Notification.EXTRA_TEXT)));
-        parts.add(safeText(extras.getCharSequence(Notification.EXTRA_SUB_TEXT)));
-        parts.add(safeText(extras.getCharSequence(Notification.EXTRA_INFO_TEXT)));
-        parts.add(safeText(extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)));
         parts.remove("");
         return parts.isEmpty() ? safeText(ticker) : TextUtils.join("\n", parts);
     }

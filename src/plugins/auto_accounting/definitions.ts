@@ -28,7 +28,24 @@ export type PaymentOutcome =
   | 'unparsed'
   | 'failed'
 
-export type SignalReason = 'none' | 'empty' | 'filtered' | 'captured'
+export type SignalReason = 'none' | 'empty' | 'filtered' | 'captured' | 'summary'
+
+export interface PaymentSample {
+  channel: AutoAccountingChannel
+  title: string
+  text: string
+  accepted: boolean
+  expected: number
+}
+
+export interface SourceDiagnostic {
+  channel: AutoAccountingChannel
+  otherProfile: boolean
+  at: number
+  reason: SignalReason
+  capturedAt: number
+  outcome: AccountingDiagnostics['outcome'] | 'evicted'
+}
 
 export interface AccountingDiagnostics {
   notificationAccess: boolean
@@ -45,12 +62,16 @@ export interface AccountingDiagnostics {
   channel: AutoAccountingNativeChannel
   outcome: PaymentOutcome | 'none' | 'pending'
   pendingCount: number
+  sources: SourceDiagnostic[]
+  recentResults: Pick<SourceDiagnostic, 'at' | 'channel' | 'otherProfile' | 'outcome'>[]
+  overflowAt: number
 }
 
 export interface AutoAccountingPlugin {
   getDiagnostics(): Promise<AccountingDiagnostics>
   reconnectListener(): Promise<void>
   testListener(): Promise<void>
+  testSamples(): Promise<{ samples: PaymentSample[] }>
   openNotificationAccessSettings(): Promise<void>
   openChannelSettings(options: { channel: AutoAccountingChannel }): Promise<void>
   requestSmsPermission(): Promise<PermissionStatusResult>
