@@ -10,6 +10,7 @@ const props = defineProps<{
   detail: string
   remark?: string
   choices: string[]
+  removable?: boolean
 }>()
 const emit = defineEmits<{
   close: []
@@ -139,7 +140,7 @@ function submit(): void {
         />
         <small>{{ note.length }}/200</small>
       </label>
-      <button v-if="editing" type="button" class="danger" @click="emit('remove')">
+      <button v-if="editing && removable !== false" type="button" class="danger" @click="emit('remove')">
         删除记录
       </button>
     </form>

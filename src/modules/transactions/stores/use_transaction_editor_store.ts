@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
+import { resolveEnergyBillBind } from '../../vehicle/composables/use_energy_bill_bind'
 import type { TransactionDraft, TransactionView } from '../models/transaction'
 import { useTransactionStore } from './use_transaction_store'
 
@@ -28,11 +29,20 @@ export const useTransactionEditorStore = defineStore('transaction-editor', () =>
     saving.value = true
     try {
       if (transaction.value) {
+        const previousBound = transaction.value.isVehicleExpense
         await transactionStore.updateTransaction(transaction.value.id, draft)
+        const current = transactionStore.transactions.find((row) => row.id === transaction.value?.id)
+        if (current && draft.isVehicleExpense && !previousBound) {
+          await resolveEnergyBillBind(current, current.vehicleId)
+        }
         close()
         return '流水已更新'
       }
-      await transactionStore.createTransaction(draft)
+      const id = await transactionStore.createTransaction(draft)
+      const created = transactionStore.transactions.find((row) => row.id === id)
+      if (created && draft.isVehicleExpense) {
+        await resolveEnergyBillBind(created, created.vehicleId)
+      }
       close()
       return '流水已保存到本地账本'
     } finally {

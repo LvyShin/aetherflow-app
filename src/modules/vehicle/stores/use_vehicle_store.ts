@@ -180,12 +180,22 @@ export const useVehicleStore = defineStore('vehicle', () => {
     return result
   }
 
+  async function listAllFuelLogs(): Promise<typeof fuelLogs.value> {
+    await repository.initialize()
+    return repository.listAllFuelLogs()
+  }
+
   async function createFuelLog(draft: Omit<FuelLogDraft, 'vehicleId'>, vehicleId = selectedVehicleId.value): Promise<void> {
     if (!vehicles.value.some(vehicle => vehicle.id === vehicleId)) {
       throw new Error('请先选择载具后再记补能')
     }
     await repository.createFuelLog({ ...draft, vehicleId })
     vehicles.value = await repository.listVehicles()
+    await refreshVehicleDetails()
+  }
+
+  async function linkFuelLogTransaction(id: string, transactionId: string | null): Promise<void> {
+    await repository.linkFuelLogTransaction(id, transactionId)
     await refreshVehicleDetails()
   }
 
@@ -198,7 +208,30 @@ export const useVehicleStore = defineStore('vehicle', () => {
     if (!targetVehicleId || targetVehicleId === ALL_VEHICLES_ID) {
       throw new Error('请先选择载具')
     }
-    await repository.updateFuelLog(id, { ...draft, vehicleId: targetVehicleId })
+    const previous = (await repository.listAllFuelLogs()).find((log) => log.id === id)
+    await repository.updateFuelLog(id, {
+      ...draft,
+      vehicleId: targetVehicleId,
+      transactionId: previous?.transactionId ?? draft.transactionId ?? null,
+    })
+    if (previous?.transactionId) {
+      const linked = transactionStore.transactions.find((row) => row.id === previous.transactionId)
+      if (linked && (linked.amount !== draft.totalAmount || linked.transactedAt !== draft.fuelDate)) {
+        await transactionStore.updateTransaction(linked.id, {
+          accountId: linked.accountId,
+          categoryId: linked.categoryId,
+          amount: draft.totalAmount,
+          flowType: 'EXPENSE',
+          transactedAt: draft.fuelDate,
+          merchant: linked.merchant,
+          remark: draft.remark ?? linked.remark,
+          sourceTag: linked.sourceTag,
+          giftReturned: linked.giftReturned,
+          isVehicleExpense: linked.isVehicleExpense,
+          vehicleId: linked.vehicleId,
+        })
+      }
+    }
     vehicles.value = await repository.listVehicles()
     await refreshVehicleDetails()
   }
@@ -269,8 +302,10 @@ export const useVehicleStore = defineStore('vehicle', () => {
     updateVehicle,
     deleteSelectedVehicle,
     importVehicleLogs,
+    listAllFuelLogs,
     createFuelLog,
     updateFuelLog,
+    linkFuelLogTransaction,
     deleteFuelLog,
     createMaintenanceLog,
     updateMaintenanceLog,

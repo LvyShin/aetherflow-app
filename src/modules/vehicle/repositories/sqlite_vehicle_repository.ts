@@ -291,6 +291,16 @@ export class SqliteVehicleRepository implements VehicleRepository {
     await this.persist()
   }
 
+  async linkFuelLogTransaction(id: string, transactionId: string | null): Promise<void> {
+    this.getDatabase().run(
+      `UPDATE fuel_logs
+       SET transaction_id = ?, updated_at = ?, version = version + 1
+       WHERE id = ? AND is_deleted = 0`,
+      [transactionId, Date.now(), id],
+    )
+    await this.persist()
+  }
+
   async deleteFuelLog(id: string): Promise<void> {
     this.getDatabase().run(
       `UPDATE fuel_logs

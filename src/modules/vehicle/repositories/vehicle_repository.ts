@@ -20,6 +20,7 @@ export interface VehicleRepository {
   listAllFuelLogs(): Promise<FuelLogEntity[]>
   createFuelLog(draft: FuelLogDraft): Promise<void>
   updateFuelLog(id: string, draft: FuelLogDraft): Promise<void>
+  linkFuelLogTransaction(id: string, transactionId: string | null): Promise<void>
   deleteFuelLog(id: string): Promise<void>
   listMaintenanceLogs(vehicleId: string): Promise<MaintenanceLogEntity[]>
   listAllMaintenanceLogs(): Promise<MaintenanceLogEntity[]>

@@ -19,6 +19,8 @@ import type {
   VehicleDraft,
   VehicleEntity,
 } from '../models/vehicle'
+import { resolveEnergyBillBind } from '../composables/use_energy_bill_bind'
+import { isEnergyExpense } from '../services/vehicle_fuel_bind'
 import { useVehicleStore } from '../stores/use_vehicle_store'
 
 const store = useVehicleStore()
@@ -47,6 +49,9 @@ const expenseOpen = ref(false)
 const bindOpen = ref(false)
 const editingExpense = ref<TransactionView | null>(null)
 const editingFuelLog = ref<FuelLogEntity | null>(null)
+const pendingFuelBill = ref<TransactionView | null>(null)
+const pendingFuelVehicleId = ref<string | null>(null)
+const fuelSheetOpen = computed(() => !!editingFuelLog.value || !!pendingFuelBill.value)
 const maintOpen = ref(false)
 const editingMaintLog = ref<MaintenanceLogEntity | null>(null)
 const importOpen = ref(false)
@@ -75,8 +80,9 @@ const periodFuelLogs = computed(() => {
 })
 
 const fuelUnitLabel = computed(() => {
-  if (editingFuelLog.value) {
-    const vehicle = vehicles.value.find((item) => item.id === editingFuelLog.value?.vehicleId)
+  const vehicleId = editingFuelLog.value?.vehicleId ?? pendingFuelVehicleId.value
+  if (vehicleId) {
+    const vehicle = vehicles.value.find((item) => item.id === vehicleId)
     return vehicle?.fuelUnit ?? 'L'
   }
   if (isGlobalScope.value) return 'L'
@@ -88,12 +94,20 @@ const vehicleFuelUnits = computed(() =>
 const editorVehicle = computed(() => (editingVehicle.value ? selectedVehicle.value : null))
 const hasVehicles = computed(() => vehicles.value.length > 0)
 const fuelSheetOdometer = computed(() => {
-  if (editingFuelLog.value) {
-    const vehicle = vehicles.value.find((item) => item.id === editingFuelLog.value?.vehicleId)
-    return vehicle?.currentMileage ?? editingFuelLog.value.odometer
+  const vehicleId = editingFuelLog.value?.vehicleId ?? pendingFuelVehicleId.value
+  if (vehicleId) {
+    const vehicle = vehicles.value.find((item) => item.id === vehicleId)
+    return vehicle?.currentMileage ?? editingFuelLog.value?.odometer ?? 0
   }
   return selectedVehicle.value?.currentMileage ?? 0
 })
+const fuelPrefill = computed(() => pendingFuelBill.value
+  ? {
+      fuelDate: pendingFuelBill.value.transactedAt,
+      totalAmount: pendingFuelBill.value.amount,
+      remark: pendingFuelBill.value.remark,
+    }
+  : null)
 const maintSheetMileage = computed(() => {
   if (editingMaintLog.value) {
     const vehicle = vehicles.value.find((item) => item.id === editingMaintLog.value?.vehicleId)
@@ -201,8 +215,37 @@ async function handleDeleteVehicle(): Promise<void> {
 
 function openExpense(expense: TransactionView | null = null): void {
   pickerOpen.value = false
+  if (expense && isEnergyExpense(expense)) {
+    void openEnergyExpense(expense)
+    return
+  }
   editingExpense.value = expense
   expenseOpen.value = true
+}
+
+async function openEnergyExpense(expense: TransactionView): Promise<void> {
+  try {
+    const result = await resolveEnergyBillBind(expense, expense.vehicleId)
+    if (result.kind === 'merged') {
+      editingFuelLog.value = result.log
+      pendingFuelBill.value = null
+      pendingFuelVehicleId.value = result.log.vehicleId
+      return
+    }
+    if (result.kind === 'edit') {
+      editingFuelLog.value = null
+      pendingFuelBill.value = result.bill
+      pendingFuelVehicleId.value = result.vehicleId
+    }
+  } catch (reason) {
+    window.alert(reason instanceof Error ? reason.message : '打开加油记录失败')
+  }
+}
+
+function closeFuelSheet(): void {
+  editingFuelLog.value = null
+  pendingFuelBill.value = null
+  pendingFuelVehicleId.value = null
 }
 
 async function expenseSaved(timestamp: number, vehicleId: string | null): Promise<void> {
@@ -218,15 +261,32 @@ async function expenseSaved(timestamp: number, vehicleId: string | null): Promis
   }
 }
 
+async function bindSaved(
+  timestamp: number,
+  vehicleId: string | null,
+  bill: TransactionView,
+): Promise<void> {
+  bindOpen.value = false
+  await expenseSaved(timestamp, vehicleId)
+  if (isEnergyExpense(bill)) await openEnergyExpense(bill)
+}
+
 async function handleSaveFuel(
   payload: Parameters<typeof store.createFuelLog>[0],
 ): Promise<void> {
   const log = editingFuelLog.value
-  if (!log) return
+  const bill = pendingFuelBill.value
   try {
-    await store.updateFuelLog(log.id, payload, log.vehicleId)
-    await expenseSaved(payload.fuelDate, log.vehicleId)
-    editingFuelLog.value = null
+    if (log) {
+      await store.updateFuelLog(log.id, payload, log.vehicleId)
+      await expenseSaved(payload.fuelDate, log.vehicleId)
+    } else if (bill && pendingFuelVehicleId.value) {
+      await store.createFuelLog({ ...payload, transactionId: bill.id }, pendingFuelVehicleId.value)
+      await expenseSaved(payload.fuelDate, pendingFuelVehicleId.value)
+    } else {
+      return
+    }
+    closeFuelSheet()
   } catch (reason) {
     window.alert(reason instanceof Error ? reason.message : '保存补能失败')
   }
@@ -237,7 +297,7 @@ async function handleDeleteFuel(): Promise<void> {
   if (!window.confirm('确定删除这条补能记录吗？')) return
   try {
     await store.deleteFuelLog(editingFuelLog.value.id)
-    editingFuelLog.value = null
+    closeFuelSheet()
   } catch (reason) {
     window.alert(reason instanceof Error ? reason.message : '删除补能失败')
   }
@@ -360,7 +420,7 @@ async function handleDeleteMaint(): Promise<void> {
         @select-expense="openExpense"
         @add-fuel="openExpense()"
         @bind-bills="bindOpen = true"
-        @select-fuel="editingFuelLog = $event"
+        @select-fuel="editingFuelLog = $event; pendingFuelBill = null; pendingFuelVehicleId = $event.vehicleId"
         @update:period-mode="store.setPeriodMode"
         @update:selected-month="selectedMonth = $event"
         @update:selected-year="store.setYear"
@@ -392,7 +452,7 @@ async function handleDeleteMaint(): Promise<void> {
     <VehicleBindSheet
       v-if="bindOpen"
       @close="bindOpen = false"
-      @saved="(timestamp, vehicleId) => { bindOpen = false; void expenseSaved(timestamp, vehicleId) }"
+      @saved="(timestamp, vehicleId, bill) => { void bindSaved(timestamp, vehicleId, bill) }"
     />
     <VehicleEditorSheet
       :open="editorOpen"
@@ -402,12 +462,13 @@ async function handleDeleteMaint(): Promise<void> {
       @save="handleSaveVehicle"
     />
     <VehicleFuelSheet
-      v-if="editingFuelLog"
+      v-if="fuelSheetOpen"
       :default-odometer="fuelSheetOdometer"
       :fuel-log="editingFuelLog"
       :fuel-unit-label="fuelUnitLabel"
+      :prefill="fuelPrefill"
       open
-      @close="editingFuelLog = null"
+      @close="closeFuelSheet"
       @remove="handleDeleteFuel"
       @save="handleSaveFuel"
     />

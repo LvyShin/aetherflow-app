@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import { resolveEnergyBillBind } from '../../vehicle/composables/use_energy_bill_bind'
 import type { TransactionDraft, TransactionView } from '../models/transaction'
 import { useTransactionStore } from './use_transaction_store'
 
@@ -28,7 +29,12 @@ export const useTransactionDetailStore = defineStore('transaction-detail', () =>
     saving.value = true
     error.value = ''
     try {
+      const previous = selectedTransaction.value
       await transactionStore.updateTransaction(selectedId.value, draft)
+      const current = selectedTransaction.value
+      if (current && draft.isVehicleExpense && !previous?.isVehicleExpense) {
+        await resolveEnergyBillBind(current, current.vehicleId)
+      }
     } catch (reason) {
       error.value = reason instanceof Error ? reason.message : '流水修改失败'
       throw reason

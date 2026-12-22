@@ -9,6 +9,7 @@ const props = defineProps<{
   fuelUnitLabel: string
   defaultOdometer: number
   fuelLog?: FuelLogEntity | null
+  prefill?: { fuelDate: number; totalAmount: number; remark?: string } | null
 }>()
 
 const emit = defineEmits<{
@@ -31,14 +32,14 @@ let calculateTotal = false
 
 // 在同一次「记一笔」里切换费用分类只隐藏表单，保留已填写的补能草稿。
 watch(
-  () => props.fuelLog,
-  (log) => {
+  () => [props.fuelLog, props.prefill] as const,
+  ([log, prefill]) => {
     calculateTotal = false
-    form.date = toDateTimeLocal(new Date(log?.fuelDate ?? Date.now()))
+    form.date = toDateTimeLocal(new Date(log?.fuelDate ?? prefill?.fuelDate ?? Date.now()))
     form.odometer = (log?.odometer ?? props.defaultOdometer) || ''
     form.volume = log?.volume ?? ''
     form.unitPriceYuan = log ? centsToYuan(log.unitPrice) : ''
-    form.totalYuan = log ? centsToYuan(log.totalAmount) : ''
+    form.totalYuan = log ? centsToYuan(log.totalAmount) : prefill ? centsToYuan(prefill.totalAmount) : ''
     form.isFull = log?.isFull ?? true
   },
   { immediate: true },
@@ -62,9 +63,9 @@ function recalculate(source: 'amount' | 'volume' | 'price'): void {
 }
 
 function submit(fuelGrade: string, remark: string): void {
-  const log = props.fuelLog
-  const fuelDate = log && form.date === toDateTimeLocal(new Date(log.fuelDate))
-    ? log.fuelDate
+  const sourceDate = props.fuelLog?.fuelDate ?? props.prefill?.fuelDate
+  const fuelDate = sourceDate && form.date === toDateTimeLocal(new Date(sourceDate))
+    ? sourceDate
     : new Date(form.date).getTime()
   if (!Number.isFinite(fuelDate) || !form.odometer || !form.volume || !form.totalYuan || !form.unitPriceYuan) {
     return
@@ -93,11 +94,12 @@ function toDateTimeLocal(date: Date): string {
     :mileage="form.odometer"
     :amount="form.totalYuan"
     :open="open"
-    :editing="!!fuelLog"
+    :editing="!!fuelLog || !!prefill"
+    :removable="!!fuelLog"
     :kind="charging ? '充电' : '加油'"
     :choices="charging ? ['快充', '慢充', '家充'] : ['92#', '95#', '98#']"
     :detail="fuelLog?.fuelGrade ?? (charging ? '快充' : '95#')"
-    :remark="fuelLog?.remark"
+    :remark="fuelLog?.remark ?? prefill?.remark"
     @update:date="form.date = $event"
     @update:mileage="form.odometer = $event"
     @update:amount="setAmount"

@@ -5,9 +5,13 @@ import { formatCentsPlain } from '../../../shared/utils/money'
 import type { TransactionView } from '../../transactions/models/transaction'
 import { useTransactionStore } from '../../transactions/stores/use_transaction_store'
 import { expenseDay, expenseLabel, isTransportExpense, vehicleBindDraft } from '../services/vehicle_expense'
+import { isEnergyExpense } from '../services/vehicle_fuel_bind'
 import { useVehicleStore } from '../stores/use_vehicle_store'
 
-const emit = defineEmits<{ close: []; saved: [timestamp: number, vehicleId: string | null] }>()
+const emit = defineEmits<{
+  close: []
+  saved: [timestamp: number, vehicleId: string | null, bill: TransactionView]
+}>()
 const ledger = useTransactionStore()
 const store = useVehicleStore()
 const keyword = ref('')
@@ -34,6 +38,10 @@ async function submit(): Promise<void> {
     error.value = '请先选中一笔交通账单'
     return
   }
+  if (isEnergyExpense(row) && !vehicleId.value && store.vehicles.length !== 1) {
+    error.value = '燃油费或充电费需要先指定载具'
+    return
+  }
   saving.value = true
   error.value = ''
   try {
@@ -41,7 +49,8 @@ async function submit(): Promise<void> {
       throw new Error('账单已变更，请重新打开')
     }
     await ledger.updateTransaction(row.id, vehicleBindDraft(row, vehicleId.value, true))
-    emit('saved', row.transactedAt, vehicleId.value)
+    const bound = ledger.transactions.find((item) => item.id === row.id) ?? { ...row, isVehicleExpense: true, vehicleId: vehicleId.value }
+    emit('saved', row.transactedAt, vehicleId.value, bound)
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : '绑定失败，请重试'
   } finally {

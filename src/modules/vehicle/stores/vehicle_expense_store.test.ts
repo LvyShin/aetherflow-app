@@ -74,4 +74,40 @@ describe('交通支出与车主模式共用账单', () => {
     await ledger.deleteTransaction(carId)
     expect(store.costSummary.expenses).toEqual([])
   })
+
+  it('燃油账单合并到同时间同金额补能后只计一次，未合并则可补全加油记录', async () => {
+    setActivePinia(createPinia())
+    const ledger = useTransactionStore()
+    const store = useVehicleStore()
+    await Promise.all([store.initialize(), ledger.initialize()])
+    await store.createVehicle({
+      name: '测试家用车', vehicleType: 'ICE', licensePlate: '测A10001', vinLastFour: '',
+      initialMileage: 65000, currentMileage: 65210, fuelUnit: 'L',
+    })
+    store.setPeriodMode('ALL')
+    const fuelDate = new Date(2026, 11, 22, 20, 22, 8).getTime()
+    await store.createFuelLog({
+      fuelDate, odometer: 65210, volume: 23.45, unitPrice: 853,
+      totalAmount: 20000, fuelGrade: '92#', isFull: true,
+    })
+    const billId = await ledger.createTransaction({
+      accountId: ledger.accounts[0].id,
+      categoryId: `${transportId}:0`,
+      amount: 20000,
+      flowType: 'EXPENSE',
+      transactedAt: new Date(2026, 11, 22, 20, 22, 41).getTime(),
+      merchant: '测试加油站',
+      remark: '',
+      sourceTag: '账单导入',
+      isVehicleExpense: true,
+      vehicleId: store.selectedVehicle!.id,
+    })
+    expect(store.costSummary.expenseCount).toBe(2)
+    const [fuel] = store.fuelLogs
+    await store.linkFuelLogTransaction(fuel.id, billId)
+    expect(store.costSummary.expenseCount).toBe(1)
+    expect(store.costSummary.totalCost).toBe(20000)
+    expect(store.costSummary.expenses).toEqual([])
+    expect(store.fuelLogs[0].transactionId).toBe(billId)
+  })
 })
