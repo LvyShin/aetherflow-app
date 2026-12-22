@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { TransactionView } from '../../transactions/models/transaction'
-import { expenseDay, expenseLabel } from '../services/vehicle_expense'
+import { expenseLabel } from '../services/vehicle_expense'
 import { formatCents, formatCentsPlain } from '../../../shared/utils/money'
 import type { FuelLogEntity, VehicleCostSummary, VehiclePeriodMode } from '../models/vehicle'
 import VehicleSharePanel from './VehicleSharePanel.vue'
@@ -25,12 +25,77 @@ const emit = defineEmits<{
   'update:selectedMonth': [month: number]
   selectExpense: [expense: TransactionView]
   addFuel: []
+  bindBills: []
   selectFuel: [log: FuelLogEntity]
 }>()
 
+type CostRecord = {
+  id: string
+  at: number
+  title: string
+  day: string
+  icon: string
+  amount: number
+  hint: string
+  expense?: TransactionView
+  fuel?: FuelLogEntity
+}
+
 const pageSize = 10
 const visibleCount = ref(pageSize)
-watch(() => props.summary.expenses, () => { visibleCount.value = pageSize })
+watch(() => [props.summary.expenses, props.fuelLogs], () => { visibleCount.value = pageSize })
+
+function monthDay(timestamp: number): string {
+  const date = new Date(timestamp)
+  return `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function monthLabel(timestamp: number): string {
+  const date = new Date(timestamp)
+  return `${date.getFullYear()}年${date.getMonth() + 1}月`
+}
+
+const costRecords = computed<CostRecord[]>(() => {
+  const expenses = props.summary.expenses.map((row) => ({
+    id: `expense:${row.id}`,
+    at: row.transactedAt,
+    title: expenseLabel(row.subcategoryName),
+    day: monthDay(row.transactedAt),
+    icon: row.categoryIcon || '🚗',
+    amount: row.amount,
+    hint: [
+      props.isGlobalScope ? (props.vehicleNames[row.vehicleId ?? ''] || '未关联载具') : '',
+      row.merchant !== expenseLabel(row.subcategoryName) ? row.merchant : '',
+    ].filter(Boolean).join(' · '),
+    expense: row,
+  }))
+  const fuels = props.fuelLogs.map((log) => ({
+    id: `fuel:${log.id}`,
+    at: log.fuelDate,
+    title: unitLabel(log.vehicleId) === 'kWh' ? '充电费' : '燃油费',
+    day: monthDay(log.fuelDate),
+    icon: unitLabel(log.vehicleId) === 'kWh' ? '⚡' : '⛽',
+    amount: log.totalAmount,
+    hint: [
+      props.isGlobalScope ? vehicleLabel(log.vehicleId) : '',
+      `${log.odometer.toLocaleString('zh-CN')} 公里`,
+    ].filter(Boolean).join(' · '),
+    fuel: log,
+  }))
+  return [...expenses, ...fuels].sort((left, right) => right.at - left.at)
+})
+
+const visibleRecords = computed(() => costRecords.value.slice(0, visibleCount.value))
+const recordGroups = computed(() => {
+  const groups: Array<{ key: string; label: string; items: CostRecord[] }> = []
+  for (const item of visibleRecords.value) {
+    const key = monthLabel(item.at)
+    const current = groups[groups.length - 1]
+    if (current?.key === key) current.items.push(item)
+    else groups.push({ key, label: key, items: [item] })
+  }
+  return groups
+})
 
 const maxYearAmount = computed(() =>
   Math.max(...props.summary.yearCompare.map((item) => item.amount), 1),
@@ -103,31 +168,6 @@ function selectMonth(event: Event): void {
       <small>共有 {{ summary.expenseCount }} 笔支出</small>
     </section>
 
-    <section class="rank-card">
-      <header><strong>交通支出 · {{ summary.expenses.length }} 笔</strong><span>与账单同步</span></header>
-      <div v-if="!summary.expenses.length" class="empty">点「记一笔」切换费用分类，或在账单中选择「交通」</div>
-      <button
-        v-for="row in summary.expenses.slice(0, visibleCount)"
-        :key="row.id"
-        class="fuel-row"
-        type="button"
-        @click="emit('selectExpense', row)"
-      >
-        <div>
-          <strong>{{ expenseLabel(row.subcategoryName) }} · {{ expenseDay(row.transactedAt) }}</strong>
-          <small>
-            <template v-if="isGlobalScope">{{ vehicleNames[row.vehicleId ?? ''] || '未关联载具' }} · </template>
-            {{ row.accountName }}<template v-if="row.merchant !== expenseLabel(row.subcategoryName)"> · {{ row.merchant }}</template>
-          </small>
-          <small v-if="row.remark">{{ row.remark }}</small>
-        </div>
-        <b>¥{{ formatCents(row.amount) }} ›</b>
-      </button>
-      <button v-if="summary.expenses.length > visibleCount" class="more" type="button" @click="visibleCount += pageSize">
-        显示更多
-      </button>
-    </section>
-
     <VehicleSharePanel
       v-if="isGlobalScope && summary.vehicleRanks.length > 1"
       :items="summary.vehicleRanks"
@@ -160,33 +200,34 @@ function selectMonth(event: Event): void {
 
     <section class="rank-card">
       <header>
-        <strong>补能记录</strong>
-        <button type="button" @click="emit('addFuel')">
-          ＋ {{ isGlobalScope ? '加油 / 充电' : (fuelUnitLabel === 'kWh' ? '充电' : '加油') }}
-        </button>
-      </header>
-      <div v-if="fuelLogs.length === 0" class="empty">
-        {{ periodMode === 'ALL' ? '暂无补能记录' : '本周期暂无补能记录，可切换年份或查看所有记账' }}
-      </div>
-      <button
-        v-for="log in fuelLogs"
-        :key="log.id"
-        class="fuel-row"
-        type="button"
-        @click="emit('selectFuel', log)"
-      >
-        <div>
-          <strong>
-            {{ new Date(log.fuelDate).toLocaleDateString('zh-CN') }} · {{ log.fuelGrade || '补能' }}
-          </strong>
-          <small>
-            <template v-if="isGlobalScope">{{ vehicleLabel(log.vehicleId) }} · </template>
-            {{ log.odometer.toLocaleString('zh-CN') }} 公里 · {{ log.volume.toFixed(2) }}{{ unitLabel(log.vehicleId) === 'kWh' ? '度' : '升' }}
-            <template v-if="log.isFull"> · {{ unitLabel(log.vehicleId) === 'kWh' ? '已充满' : '已加满' }}</template>
-          </small>
-          <small v-if="log.remark">备注：{{ log.remark }}</small>
+        <strong>费用记录</strong>
+        <div class="header-actions">
+          <button type="button" @click="emit('bindBills')">关联账单</button>
+          <button type="button" @click="emit('addFuel')">＋记一笔</button>
         </div>
-        <b>¥{{ formatCents(log.totalAmount) }}</b>
+      </header>
+      <div v-if="costRecords.length === 0" class="empty">
+        {{ periodMode === 'ALL' ? '暂无费用记录' : '本周期暂无费用记录，可切换年份或查看所有记账' }}
+      </div>
+      <section v-for="group in recordGroups" :key="group.key" class="month-group">
+        <h3>{{ group.label }}</h3>
+        <button
+          v-for="item in group.items"
+          :key="item.id"
+          class="cost-row"
+          type="button"
+          @click="item.expense ? emit('selectExpense', item.expense) : item.fuel && emit('selectFuel', item.fuel)"
+        >
+          <span class="cost-icon">{{ item.icon }}</span>
+          <span class="cost-main">
+            <strong>{{ item.title }}</strong>
+            <small>{{ item.day }}<template v-if="item.hint"> · {{ item.hint }}</template></small>
+          </span>
+          <b>¥{{ formatCents(item.amount) }}</b>
+        </button>
+      </section>
+      <button v-if="costRecords.length > visibleCount" class="more" type="button" @click="visibleCount += pageSize">
+        显示更多
       </button>
     </section>
 
@@ -305,6 +346,11 @@ header strong {
   font-size: 0.86rem;
 }
 
+.header-actions {
+  display: flex;
+  gap: 12px;
+}
+
 header button, .more {
   border: 0;
   background: transparent;
@@ -343,50 +389,63 @@ header span,
   color: var(--primary);
 }
 
-.fuel-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-  font-size: 0.76rem;
+.month-group {
+  display: grid;
+  gap: 0;
 }
 
-.fuel-row {
+.month-group h3 {
+  margin: 4px 0 8px;
+  color: var(--muted-strong);
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+
+.cost-row {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  gap: 11px;
+  align-items: center;
   width: 100%;
-  border-left: 0;
-  border-right: 0;
-  border-bottom: 0;
+  padding: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
   background: transparent;
   color: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.fuel-row:first-of-type {
-  border-top: 0;
-  padding-top: 0;
-}
-
-.fuel-row div {
+.cost-icon {
   display: grid;
-  gap: 3px;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: var(--surface-soft);
+  font-size: 1.2rem;
+}
+
+.cost-main {
+  display: grid;
+  gap: 4px;
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 
-.fuel-row strong {
-  white-space: pre-line;
+.cost-main strong {
+  overflow: hidden;
+  font-size: 0.83rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.fuel-row small {
+.cost-main small {
   color: var(--muted);
-  font-size: 0.62rem;
+  font-size: 0.66rem;
 }
 
-.fuel-row b {
-  flex: 0 0 auto;
-  font-size: 0.8rem;
+.cost-row b {
+  font-size: 0.85rem;
 }
 
 .empty {

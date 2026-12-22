@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import BaseSheet from '../../../shared/components/BaseSheet.vue'
+import VehicleBindSheet from '../components/VehicleBindSheet.vue'
 import VehicleCostPanel from '../components/VehicleCostPanel.vue'
 import VehicleEditorSheet from '../components/VehicleEditorSheet.vue'
 import VehicleExpenseSheet from '../components/VehicleExpenseSheet.vue'
@@ -43,6 +44,7 @@ const pickerOpen = ref(false)
 const editorOpen = ref(false)
 const editingVehicle = ref(false)
 const expenseOpen = ref(false)
+const bindOpen = ref(false)
 const editingExpense = ref<TransactionView | null>(null)
 const editingFuelLog = ref<FuelLogEntity | null>(null)
 const maintOpen = ref(false)
@@ -357,6 +359,7 @@ async function handleDeleteMaint(): Promise<void> {
         :years="years"
         @select-expense="openExpense"
         @add-fuel="openExpense()"
+        @bind-bills="bindOpen = true"
         @select-fuel="editingFuelLog = $event"
         @update:period-mode="store.setPeriodMode"
         @update:selected-month="selectedMonth = $event"
@@ -385,6 +388,11 @@ async function handleDeleteMaint(): Promise<void> {
       @add-vehicle="addVehicleForFuel"
       @close="expenseOpen = false"
       @saved="expenseSaved"
+    />
+    <VehicleBindSheet
+      v-if="bindOpen"
+      @close="bindOpen = false"
+      @saved="(timestamp, vehicleId) => { bindOpen = false; void expenseSaved(timestamp, vehicleId) }"
     />
     <VehicleEditorSheet
       :open="editorOpen"
