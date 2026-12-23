@@ -1,16 +1,25 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
 import AppIcon from '../../../shared/components/AppIcon.vue'
 import BaseSheet from '../../../shared/components/BaseSheet.vue'
 import { formatCents } from '../../../shared/utils/money'
 import type { ReportCategoryRankItem } from '../models/report'
 import type { TransactionView } from '../../transactions/models/transaction'
+import { transactionRemarkText } from '../../transactions/services/transaction_display'
 
-defineProps<{
+const props = defineProps<{
   open: boolean
   category: ReportCategoryRankItem | null
   transactions: TransactionView[]
   displayAmount: (amount: number) => string
 }>()
+
+const pageSize = 20
+const visibleCount = ref(pageSize)
+const visibleTransactions = computed(() => props.transactions.slice(0, visibleCount.value))
+watch(() => [props.open, props.category?.categoryId, props.transactions], () => {
+  visibleCount.value = pageSize
+})
 
 const emit = defineEmits<{
   close: []
@@ -47,7 +56,7 @@ const emit = defineEmits<{
 
     <div v-else class="tx-list">
       <button
-        v-for="transaction in transactions"
+        v-for="transaction in visibleTransactions"
         :key="transaction.id"
         class="tx-row"
         type="button"
@@ -58,11 +67,20 @@ const emit = defineEmits<{
           <small>
             {{ transaction.subcategoryName || transaction.categoryName }} ·
             {{ new Date(transaction.transactedAt).toLocaleDateString('zh-CN') }}
+            <template v-if="transactionRemarkText(transaction)"> · {{ transactionRemarkText(transaction) }}</template>
           </small>
         </div>
         <b :class="{ income: transaction.flowType === 'INCOME' }">
           {{ transaction.flowType === 'INCOME' ? '+' : '-' }}¥{{ displayAmount(transaction.amount) }}
         </b>
+      </button>
+      <button
+        v-if="transactions.length > visibleCount"
+        class="more"
+        type="button"
+        @click="visibleCount += pageSize"
+      >
+        显示更多
       </button>
     </div>
   </BaseSheet>
@@ -173,6 +191,17 @@ small {
 
 .tx-row b.income {
   color: var(--income);
+}
+
+.more {
+  width: 100%;
+  padding: 12px 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 </style>
 

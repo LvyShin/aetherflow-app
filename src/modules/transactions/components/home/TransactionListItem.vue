@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { TransactionView } from '../../models/transaction'
+import { transactionRemarkText } from '../../services/transaction_display'
 
-defineProps<{
+const props = defineProps<{
   transaction: TransactionView
   amountText: string
   privacyMode: boolean
@@ -14,6 +15,10 @@ const emit = defineEmits<{ select: [transaction: TransactionView] }>()
 function timeText(timestamp: number): string {
   const date = new Date(timestamp)
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
+function remarkText(): string {
+  return transactionRemarkText(props.transaction)
 }
 </script>
 
@@ -33,6 +38,7 @@ function timeText(timestamp: number): string {
       <small>
         {{ transaction.primaryCategoryName }}
         <template v-if="transaction.subcategoryName"> · {{ transaction.subcategoryName }}</template>
+        <template v-if="remarkText()"> · {{ remarkText() }}</template>
       </small>
     </span>
     <span class="transaction-side">

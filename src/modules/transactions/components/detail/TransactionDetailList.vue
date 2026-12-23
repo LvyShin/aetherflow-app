@@ -11,6 +11,7 @@ defineProps<{
 
 const editingField = defineModel<DetailEditingField>('editingField', { required: true })
 const merchant = defineModel<string>('merchant', { required: true })
+const remark = defineModel<string>('remark', { required: true })
 const accountModel = defineModel<string>('accountId', { required: true })
 </script>
 
@@ -39,6 +40,16 @@ const accountModel = defineModel<string>('accountId', { required: true })
       </dd>
       <dd v-else class="merchant-editor">
         <input v-model="merchant" autofocus maxlength="80" />
+      </dd>
+    </div>
+    <div class="detail-row-action" @click="editingField = 'remark'">
+      <dt>补充</dt>
+      <dd v-if="editingField !== 'remark'">
+        {{ remark || '未填写补充说明' }}
+        <span class="pencil">✎</span>
+      </dd>
+      <dd v-else class="merchant-editor">
+        <input v-model="remark" autofocus maxlength="120" />
       </dd>
     </div>
     <div>

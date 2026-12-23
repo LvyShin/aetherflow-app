@@ -123,6 +123,7 @@ function requestDelete(): void {
         v-model:account-id="draft.accountId"
         v-model:editing-field="editingField"
         v-model:merchant="draft.merchant"
+        v-model:remark="draft.remark"
         :accounts="accounts"
         :date-text="dateText"
         :source-tag="transaction.sourceTag"

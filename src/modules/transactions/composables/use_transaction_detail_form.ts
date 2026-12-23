@@ -6,7 +6,7 @@ import { centsToYuan, normalizeCents, yuanToCents } from '../../../shared/utils/
 import type { TransactionDraft, TransactionView } from '../models/transaction'
 import { expenseLink } from '../../vehicle/services/vehicle_expense'
 
-export type DetailEditingField = 'amount' | 'merchant' | 'category' | 'account' | null
+export type DetailEditingField = 'amount' | 'merchant' | 'remark' | 'category' | 'account' | null
 
 interface DetailFormOptions {
   transaction: Ref<TransactionView>
