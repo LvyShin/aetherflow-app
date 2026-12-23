@@ -1,6 +1,6 @@
 # AetherFlow · 以太记账
 
-本地优先的个人账本。日常收支、月度预算和多辆车的用车成本可以在同一个应用里查看。无需注册即可手动记账、导入账单和查看报表。
+本地优先的个人账本。日常收支、月度预算、人情随礼、个人借贷和多辆车的用车成本可以在同一个应用里查看。无需注册即可手动记账、导入账单和查看报表。
 
 [下载发行版](https://github.com/LvyShin/aetherflow-app/releases) · [安装与签名](./DISTRIBUTION.md) · [本地开发](#快速开始) · [反馈问题](https://github.com/LvyShin/aetherflow-app/issues) · [MIT 许可证](./LICENSE)
 
@@ -14,15 +14,15 @@
 
 ## 功能预览
 
-以下为移动端尺寸的 Web 实际界面，均使用独立会话中的虚构账单和车辆档案。未填写车牌、VIN 或密钥。点击图片可查看原图。
+以下为当前版本移动端 Web 实际界面，均使用独立会话中的虚构账单和车辆档案。未填写车牌、VIN 或密钥。点击图片可查看原图。
 
 ### 车主模式
 
 <p align="center">
   <a href="./docs/screenshots/vehicle_summary.png"><img src="./docs/screenshots/vehicle_summary.png" width="24%" alt="全部载具：费用总额和各车占比"></a>
   <a href="./docs/screenshots/vehicle_picker.png"><img src="./docs/screenshots/vehicle_picker.png" width="24%" alt="展开载具列表后切换或编辑车辆"></a>
-  <a href="./docs/screenshots/vehicle_cost.png"><img src="./docs/screenshots/vehicle_cost.png" width="24%" alt="单车费用：补能花费、百公里能耗和加油记录"></a>
-  <a href="./docs/screenshots/vehicle_maintenance.png"><img src="./docs/screenshots/vehicle_maintenance.png" width="24%" alt="维保记录：服务日期、里程、项目和下次建议里程"></a>
+  <a href="./docs/screenshots/vehicle_cost.png"><img src="./docs/screenshots/vehicle_cost.png" width="24%" alt="单车费用：合计花费、百公里能耗和年度对比"></a>
+  <a href="./docs/screenshots/vehicle_maintenance.png"><img src="./docs/screenshots/vehicle_maintenance.png" width="24%" alt="维保记录：服务日期、里程、项目、删除和下次建议里程"></a>
 </p>
 
 1. 在「车主」点 **＋** 添加车辆。点顶部车型展开[载具列表](./docs/screenshots/vehicle_picker.png)，点其他车切换；点当前车辆或对应的铅笔图标编辑档案。
@@ -35,11 +35,16 @@
 
 <p align="center">
   <a href="./docs/screenshots/ledger.png"><img src="./docs/screenshots/ledger.png" width="31%" alt="账本首页：当日支出、月度预算和分组流水"></a>
-  <a href="./docs/screenshots/reports_compare.png"><img src="./docs/screenshots/reports_compare.png" width="31%" alt="最近五年的支出柱状对比"></a>
+  <a href="./docs/screenshots/reports_compare.png"><img src="./docs/screenshots/reports_compare.png" width="31%" alt="最近五年的支出柱状对比，顶部可进入人情随礼和个人借贷"></a>
   <a href="./docs/screenshots/reports_year.png"><img src="./docs/screenshots/reports_year.png" width="31%" alt="年度详情：每月支出柱状图和分类占比"></a>
 </p>
 
-- **流水**：按日分组，支持账户筛选、金额遮罩、昨日核对、补记、多条件搜索和批量删除。金额以整数分存储。
+<p align="center">
+  <a href="./docs/screenshots/reports_gift.png"><img src="./docs/screenshots/reports_gift.png" width="31%" alt="人情随礼：送礼合计、已还礼与未还礼分段柱状图"></a>
+  <a href="./docs/screenshots/reports_loan.png"><img src="./docs/screenshots/reports_loan.png" width="31%" alt="个人借贷：借出本金、已收回和待收回进度"></a>
+</p>
+
+- **流水**：按日分组，支持账户筛选、金额遮罩、昨日核对、补记、多条件搜索和批量删除。金额以整数分存储。账户包括微信支付、支付宝、招商银行卡、现金、其他银行卡和平台支付。
 - **报表**：按周、月、年切换收入或支出，点柱体查看对应金额，点分类排行查看流水。进入「对比」后点年份查看年度详情，返回时保留原对比范围和收支筛选。
 - **报表 → 人情随礼**：分别查看送礼（人情社交支出）、收礼（收红包 → 节日礼金收入）。点击「未还礼 / 已还礼」标签标记对方或自己是否还礼，不生成新流水。柱状图按原单金额区分已还礼和未还礼，默认按年对比，选择年份后按月汇总。
 - **报表 → 个人借贷**：借出分已收回、待收回，借入分已归还、待归还（不含信用卡套现）。柱状图按本金发生年份汇总，选择年份后按月显示；分次及跨年还款均冲减原本金。已入账的还款请选择「关联已有流水」；解除关联会恢复未结余额，不删除原流水。
@@ -49,7 +54,7 @@
 
 <p align="center">
   <a href="./docs/screenshots/settings.png"><img src="./docs/screenshots/settings.png" width="31%" alt="深色设置页：分类、预算、备份和导入"></a>
-  <a href="./docs/screenshots/auto_accounting.png"><img src="./docs/screenshots/auto_accounting.png" width="31%" alt="自动记账偏好和近三天账单补录入口，实时监听仅限 Android"></a>
+  <a href="./docs/screenshots/auto_accounting.png"><img src="./docs/screenshots/auto_accounting.png" width="31%" alt="自动记账偏好、近三天对账补录和来源开关，实时监听仅限 Android"></a>
 </p>
 
 - **自动记账仅限 Android**：在「设置 → 自动记账设置」管理来源。短信默认开启，授权接收后识别服务号码发来的收支回执。微信、支付宝、云闪付、京东、淘宝、美团和抖音依赖系统通知使用权。开启当天计 1 天，按本地零点换日，停用期间不累计。
