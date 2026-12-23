@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import BaseSheet from '../../../shared/components/BaseSheet.vue'
 import { formatCentsPlain } from '../../../shared/utils/money'
 import type { TransactionView } from '../../transactions/models/transaction'
@@ -20,6 +20,8 @@ const vehicleId = ref(store.selectedVehicle?.id ?? (store.vehicles.length === 1 
 const saving = ref(false)
 const error = ref('')
 
+const pageSize = 20
+const visibleCount = ref(pageSize)
 const candidates = computed(() => {
   const text = keyword.value.trim().toLowerCase()
   return ledger.transactions.filter((row) => {
@@ -30,6 +32,8 @@ const candidates = computed(() => {
       .includes(text)
   })
 })
+const visibleCandidates = computed(() => candidates.value.slice(0, visibleCount.value))
+watch(keyword, () => { visibleCount.value = pageSize })
 
 async function submit(): Promise<void> {
   if (saving.value) return
@@ -88,11 +92,19 @@ function candidateLabel(row: TransactionView): string {
       </label>
       <input v-model="keyword" type="search" placeholder="搜索商户、分类、日期或金额" aria-label="搜索交通账单" />
       <div class="candidates">
-        <label v-for="row in candidates" :key="row.id">
+        <label v-for="row in visibleCandidates" :key="row.id">
           <input v-model="selectedIds" type="checkbox" :value="row.id" />
           <span>{{ candidateLabel(row) }}<small>{{ expenseDay(row.transactedAt) }} · {{ row.accountName }}</small></span>
           <b>¥{{ formatCentsPlain(row.amount) }}</b>
         </label>
+        <button
+          v-if="candidates.length > visibleCount"
+          class="more"
+          type="button"
+          @click="visibleCount += pageSize"
+        >
+          显示更多
+        </button>
         <p v-if="!candidates.length">暂无待绑定的交通账单</p>
       </div>
       <p v-if="error" role="alert">{{ error }}</p>
@@ -116,6 +128,7 @@ select, input[type='search'] {
   color: var(--text);
 }
 .candidates { display: grid; gap: 8px; max-height: 42vh; overflow: auto; }
+.more { justify-self: center; }
 .candidates label {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;

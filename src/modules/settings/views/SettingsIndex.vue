@@ -6,6 +6,8 @@ import AiSettingsPanel from './AiSettingsPanel.vue'
 import VersionFooter from '../components/VersionFooter.vue'
 import { useSettingsStore } from '../stores/use_settings_store'
 
+defineOptions({ name: 'SettingsIndex' })
+
 const settingsStore = useSettingsStore()
 const { autoAccountingDays, monthlyBudgetYuan } = storeToRefs(settingsStore)
 

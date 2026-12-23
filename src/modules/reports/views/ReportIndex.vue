@@ -18,6 +18,8 @@ import ReportTrendChart from '../components/ReportTrendChart.vue'
 import ReportYearCompare from '../components/ReportYearCompare.vue'
 import { useReportWorkspace } from '../composables/use_report_workspace'
 
+defineOptions({ name: 'ReportIndex' })
+
 const store = useTransactionStore()
 const route = useRoute()
 const router = useRouter()

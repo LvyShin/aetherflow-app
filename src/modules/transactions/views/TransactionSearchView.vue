@@ -8,6 +8,7 @@ import TransactionSearchSummary from '../components/search/TransactionSearchSumm
 import TransactionDetailSheet from '../components/detail/TransactionDetailSheet.vue'
 import type { TransactionDraft, TransactionView } from '../models/transaction'
 import { groupTransactionsByDay } from '../services/transaction_aggregator'
+import { useIncrementalGroups } from '../composables/use_incremental_groups'
 import { searchTransactions } from '../services/transaction_search'
 import { useTransactionDetailStore } from '../stores/use_transaction_detail_store'
 import { useTransactionEditorStore } from '../stores/use_transaction_editor_store'
@@ -31,6 +32,12 @@ const results = computed(() =>
     : transactions.value.slice(0, 20),
 )
 const groupedResults = computed(() => groupTransactionsByDay(results.value))
+const {
+  sentinel: loadMoreSentinel,
+  visibleGroups,
+  hasMore: hasMoreGroups,
+  reset: resetVisibleGroups,
+} = useIncrementalGroups(groupedResults)
 const resultExpense = computed(() => sumFlow(results.value, 'EXPENSE'))
 const resultIncome = computed(() => sumFlow(results.value, 'INCOME'))
 const displayAmount = (amount: number) => store.displayAmount(amount)
@@ -41,6 +48,10 @@ watch(
     if (typeof value === 'string') query.value = value
   },
 )
+
+watch(query, () => {
+  resetVisibleGroups()
+})
 
 onMounted(() => store.initialize())
 
@@ -89,7 +100,7 @@ function sumFlow(rows: TransactionView[], flowType: 'EXPENSE' | 'INCOME'): numbe
       <p>尝试搜索商户、分类、账户、金额或日期。</p>
     </div>
     <TransactionDaySection
-      v-for="group in groupedResults"
+      v-for="group in visibleGroups"
       v-else
       :key="group.dateKey"
       :display-amount="displayAmount"
@@ -97,6 +108,7 @@ function sumFlow(rows: TransactionView[], flowType: 'EXPENSE' | 'INCOME'): numbe
       :privacy-mode="privacyMode"
       @select="detailStore.open"
     />
+    <div v-if="hasMoreGroups" ref="loadMoreSentinel" class="load-more-sentinel" aria-hidden="true" />
 
     <TransactionDetailSheet
       v-if="selectedTransaction"
@@ -117,6 +129,10 @@ function sumFlow(rows: TransactionView[], flowType: 'EXPENSE' | 'INCOME'): numbe
 .search-page {
   display: grid;
   gap: 12px;
+}
+
+.load-more-sentinel {
+  height: 1px;
 }
 
 .form-error {

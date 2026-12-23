@@ -1,15 +1,19 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { formatCentsPlain } from '../../../../shared/utils/money'
 import type { TransactionGroup, TransactionView } from '../../models/transaction'
 import TransactionListItem from './TransactionListItem.vue'
 
-defineProps<{
+const props = defineProps<{
   group: TransactionGroup
   privacyMode: boolean
   displayAmount: (amount: number) => string
   selectionMode?: boolean
   selectedIds?: string[]
+  selectedIdSet?: Set<string>
 }>()
+
+const selectedIds = computed(() => props.selectedIdSet ?? new Set(props.selectedIds ?? []))
 
 const emit = defineEmits<{ select: [transaction: TransactionView] }>()
 </script>
@@ -31,7 +35,7 @@ const emit = defineEmits<{ select: [transaction: TransactionView] }>()
         :key="transaction.id"
         :amount-text="displayAmount(transaction.amount)"
         :privacy-mode="privacyMode"
-        :selected="selectedIds?.includes(transaction.id)"
+        :selected="selectedIds.has(transaction.id)"
         :selection-mode="selectionMode"
         :transaction="transaction"
         @select="emit('select', $event)"

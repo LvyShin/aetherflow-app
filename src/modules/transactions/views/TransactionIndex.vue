@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { formatCents } from '../../../shared/utils/money'
 import type { TransactionDraft, TransactionView } from '../models/transaction'
@@ -21,11 +21,14 @@ import {
   selectTransactionsForDay,
 } from '../services/transaction_date'
 import { groupTransactionsByDay } from '../services/transaction_aggregator'
+import { useIncrementalGroups } from '../composables/use_incremental_groups'
 import { useSettingsStore } from '../../settings/stores/use_settings_store'
 import { useTransactionEditorStore } from '../stores/use_transaction_editor_store'
 import { useTransactionDetailStore } from '../stores/use_transaction_detail_store'
 import { useTransactionSelectionStore } from '../stores/use_transaction_selection_store'
 import { useTransactionStore } from '../stores/use_transaction_store'
+
+defineOptions({ name: 'TransactionIndex' })
 
 const store = useTransactionStore()
 const settingsStore = useSettingsStore()
@@ -60,6 +63,13 @@ const {
 } = storeToRefs(selectionStore)
 const yesterdaySheetOpen = ref(false)
 const monthPickerOpen = ref(false)
+const {
+  sentinel: loadMoreSentinel,
+  visibleGroups,
+  hasMore: hasMoreGroups,
+  reset: resetVisibleGroups,
+  ensureMonthVisible,
+} = useIncrementalGroups(groupedTransactions)
 
 function handleOpenYesterdayReview(): void {
   yesterdaySheetOpen.value = true
@@ -109,6 +119,7 @@ function displayAmountRaw(amountCents: number): string {
 
 const visibleIds = computed(() => filteredTransactions.value.map((transaction) => transaction.id))
 const allSelected = computed(() => selectionStore.isAllSelected(visibleIds.value))
+const selectedIdSet = computed(() => new Set(selectedIds.value))
 
 const yesterday = getYesterday()
 const yesterdayLabel = formatDayLabel(yesterday)
@@ -151,6 +162,8 @@ async function openBudgetEditor(): Promise<void> {
   await settingsStore.setMonthlyBudgetYuan(yuan)
 }
 
+let monthScrollTick = 0
+
 function updateVisibleMonth(): void {
   const container = scrollContainer
   if (!container) return
@@ -168,21 +181,48 @@ function updateVisibleMonth(): void {
   visibleMonthKey.value = current
 }
 
+function handleListScroll(): void {
+  if (monthScrollTick) return
+  monthScrollTick = window.requestAnimationFrame(() => {
+    monthScrollTick = 0
+    updateVisibleMonth()
+  })
+}
+
 function registerScrollListener(): void {
   scrollContainer = listContainer.value?.closest<HTMLElement>('.app-main') ?? null
-  scrollContainer?.addEventListener('scroll', updateVisibleMonth, { passive: true })
+  scrollContainer?.addEventListener('scroll', handleListScroll, { passive: true })
   updateVisibleMonth()
 }
 
+function unregisterScrollListener(): void {
+  scrollContainer?.removeEventListener('scroll', handleListScroll)
+  if (monthScrollTick) {
+    window.cancelAnimationFrame(monthScrollTick)
+    monthScrollTick = 0
+  }
+}
+
+watch(selectedAccountId, () => {
+  resetVisibleGroups()
+})
+
 onMounted(() => {
   void settingsStore.initialize()
-  registerScrollListener()
   window.addEventListener('aetherflow:open-yesterday-review', handleOpenYesterdayReview as EventListener)
+})
+
+onActivated(() => {
+  registerScrollListener()
   nextTick(() => updateVisibleMonth())
 })
 
+onDeactivated(() => {
+  unregisterScrollListener()
+})
+
 onBeforeUnmount(() => {
-  scrollContainer?.removeEventListener('scroll', updateVisibleMonth)
+  unregisterScrollListener()
   window.removeEventListener('aetherflow:open-yesterday-review', handleOpenYesterdayReview as EventListener)
 })
 
@@ -234,11 +274,13 @@ function openYesterdayDetail(transaction: TransactionView): void {
   detailStore.open(transaction)
 }
 
-function handleMonthPicked(monthKey: string): void {
+async function handleMonthPicked(monthKey: string): Promise<void> {
   monthPickerOpen.value = false
   const target = monthKeys.value.includes(monthKey) ? monthKey : monthKeys.value[0]
   if (!target) return
   visibleMonthKey.value = target
+  ensureMonthVisible(target)
+  await nextTick()
   const container = scrollContainer
   if (!container) return
   if (target === currentMonthKey) {
@@ -308,17 +350,18 @@ function sumAmounts(flowType: 'EXPENSE' | 'INCOME'): number {
       @create="editorStore.openCreate"
     />
     <TransactionDaySection
-      v-for="group in groupedTransactions"
+      v-for="group in visibleGroups"
       v-else
       :key="group.dateKey"
       :data-month="group.dateKey.slice(0, 7)"
       :display-amount="displayAmount"
       :group="group"
       :privacy-mode="privacyMode"
-      :selected-ids="selectedIds"
+      :selected-id-set="selectedIdSet"
       :selection-mode="selectionActive"
       @select="handleTransactionClick"
     />
+    <div v-if="hasMoreGroups" ref="loadMoreSentinel" class="load-more-sentinel" aria-hidden="true" />
 
     <TransactionDetailSheet
       v-if="selectedTransaction"
@@ -392,6 +435,10 @@ function sumAmounts(flowType: 'EXPENSE' | 'INCOME'): number {
   color: var(--danger);
   font-size: 0.72rem;
   font-weight: 650;
+}
+
+.load-more-sentinel {
+  height: 1px;
 }
 
 .budget-strip {

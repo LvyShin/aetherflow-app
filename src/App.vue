@@ -19,6 +19,7 @@ const editorStore = useTransactionEditorStore()
 const { accounts, categories } = storeToRefs(transactionStore)
 const { open, transaction, saving } = storeToRefs(editorStore)
 const toast = useAppToast()
+const cachedViews = ['TransactionIndex', 'ReportIndex', 'VehicleIndex', 'SettingsIndex']
 
 onMounted(() => {
   void transactionStore.initialize()
@@ -43,7 +44,11 @@ async function saveTransaction(draft: Parameters<typeof editorStore.save>[0]): P
   <div class="app-shell">
     <AppHeader />
     <main class="app-main">
-      <RouterView />
+      <RouterView v-slot="{ Component }">
+        <KeepAlive :include="cachedViews">
+          <component :is="Component" />
+        </KeepAlive>
+      </RouterView>
     </main>
     <BottomNavigation @record="editorStore.openCreate" />
     <TransactionEditorSheet
