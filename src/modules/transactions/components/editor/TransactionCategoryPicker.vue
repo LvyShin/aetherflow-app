@@ -15,34 +15,42 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="category-grid" aria-label="一级分类">
-    <button
-      v-for="category in primaryCategories"
-      :key="category.id"
-      class="category-option"
-      :class="{ active: selectedPrimaryId === category.id }"
-      type="button"
-      @click="emit('selectPrimary', category)"
-    >
-      <span>{{ category.icon }}</span>
-      <small>{{ category.name }}</small>
-    </button>
-  </div>
+  <div class="category-picker">
+    <div class="category-grid" aria-label="一级分类">
+      <button
+        v-for="category in primaryCategories"
+        :key="category.id"
+        class="category-option"
+        :class="{ active: selectedPrimaryId === category.id }"
+        type="button"
+        @click="emit('selectPrimary', category)"
+      >
+        <span>{{ category.icon }}</span>
+        <small>{{ category.name }}</small>
+      </button>
+    </div>
 
-  <div v-if="subcategories.length" class="subcategory-strip" aria-label="二级分类">
-    <button
-      v-for="category in subcategories"
-      :key="category.id"
-      type="button"
-      :class="{ active: selectedSubcategoryId === category.id }"
-      @click="emit('selectSubcategory', category)"
-    >
-      {{ category.name }}
-    </button>
+    <div v-if="subcategories.length" class="subcategory-strip" aria-label="二级分类">
+      <button
+        v-for="category in subcategories"
+        :key="category.id"
+        type="button"
+        :class="{ active: selectedSubcategoryId === category.id }"
+        @click="emit('selectSubcategory', category)"
+      >
+        {{ category.name }}
+      </button>
+    </div>
   </div>
 </template>
 
 <style scoped>
+.category-picker {
+  display: grid;
+  gap: 4px;
+  min-height: min-content;
+}
+
 .category-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -110,7 +118,9 @@ const emit = defineEmits<{
 
 .subcategory-strip {
   display: flex;
+  flex-shrink: 0;
   gap: 6px;
+  min-height: 34px;
   margin: 2px 0 4px;
   padding: 2px 0 6px;
   overflow-x: auto;

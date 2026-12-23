@@ -12,6 +12,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   add: []
   select: [log: MaintenanceLogEntity]
+  remove: [log: MaintenanceLogEntity]
 }>()
 
 function vehicleLabel(vehicleId: string): string {
@@ -33,32 +34,33 @@ function vehicleLabel(vehicleId: string): string {
       还没有维保记录，点击上方按钮添加。
     </div>
 
-    <button
+    <article
       v-for="log in logs"
       :key="log.id"
       class="timeline-card"
-      type="button"
-      @click="emit('select', log)"
     >
-      <div class="dot" />
-      <div class="content">
-        <header>
-          <strong>{{ log.serviceDate }}</strong>
-          <span>{{ log.mileage.toLocaleString('zh-CN') }} 公里</span>
-        </header>
-        <p v-if="isGlobalScope" class="shop">{{ vehicleLabel(log.vehicleId) }}</p>
-        <p class="shop">{{ log.serviceShop }}</p>
-        <p class="items">{{ log.itemsSummary }}</p>
-        <p v-if="log.remark" class="items">备注：{{ log.remark }}</p>
-        <footer>
-          <span>花费 ¥{{ formatCents(log.cost) }}</span>
-          <span v-if="log.nextServiceMileage">
-            下次建议 {{ log.nextServiceMileage.toLocaleString('zh-CN') }} 公里
-          </span>
-        </footer>
-        <em>点击编辑</em>
-      </div>
-    </button>
+      <button class="timeline-main" type="button" @click="emit('select', log)">
+        <div class="dot" />
+        <div class="content">
+          <header>
+            <strong>{{ log.serviceDate }}</strong>
+            <span>{{ log.mileage.toLocaleString('zh-CN') }} 公里</span>
+          </header>
+          <p v-if="isGlobalScope" class="shop">{{ vehicleLabel(log.vehicleId) }}</p>
+          <p class="shop">{{ log.serviceShop }}</p>
+          <p class="items">{{ log.itemsSummary }}</p>
+          <p v-if="log.remark" class="items">备注：{{ log.remark }}</p>
+          <footer>
+            <span>花费 ¥{{ formatCents(log.cost) }}</span>
+            <span v-if="log.nextServiceMileage">
+              下次建议 {{ log.nextServiceMileage.toLocaleString('zh-CN') }} 公里
+            </span>
+          </footer>
+          <em>点击编辑</em>
+        </div>
+      </button>
+      <button class="remove" type="button" @click="emit('remove', log)">删除</button>
+    </article>
   </div>
 </template>
 
@@ -120,15 +122,36 @@ em {
 
 .timeline-card {
   display: grid;
-  grid-template-columns: 16px 1fr;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
   width: 100%;
   padding: 14px 16px;
   border: 1px solid var(--line);
   border-radius: 18px;
   background: var(--surface);
+}
+
+.timeline-main {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: inherit;
   text-align: left;
+  cursor: pointer;
+}
+
+.remove {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--danger);
+  font-size: 0.72rem;
+  font-weight: 700;
   cursor: pointer;
 }
 

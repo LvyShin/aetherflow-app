@@ -15,6 +15,7 @@ const emit = defineEmits<{
   close: []
   addVehicle: []
   saved: [timestamp: number, vehicleId: string | null]
+  remove: []
 }>()
 const ledger = useTransactionStore()
 const store = useVehicleStore()
@@ -134,6 +135,9 @@ async function save(): Promise<void> {
         <small>与账单共用同一笔支出。已记补能或维保的费用无需再次录入。</small>
         <small v-if="error" role="alert">{{ error }}</small>
         <button type="submit" :disabled="busy">{{ busy ? '保存中…' : '保存费用' }}</button>
+        <button v-if="original" class="danger" type="button" :disabled="busy" @click="emit('remove')">
+          从车主费用移除
+        </button>
       </template>
     </form>
   </BaseSheet>
@@ -166,6 +170,13 @@ button[type='submit'] {
   color: white;
   padding: 12px 16px;
   border-radius: 14px;
+  font-weight: 700;
+}
+.danger {
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
   font-weight: 700;
 }
 .vehicle-picker { display: grid; gap: 10px; font-size: .86rem; }

@@ -6,7 +6,7 @@ import { SharedSqliteSession } from '../../../database/sqlite/shared_sqlite_sess
 import { DEFAULT_CATEGORIES } from '../../categories/constants/default_categories'
 import { guessBillCategory } from '../../categories/services/category_guesser'
 import { useTransactionStore } from '../../transactions/stores/use_transaction_store'
-import { buildExpenseDraft, expenseLink, expenseOptions, transportId } from '../services/vehicle_expense'
+import { buildExpenseDraft, expenseLink, expenseOptions, transportId, vehicleBindDraft } from '../services/vehicle_expense'
 import { useVehicleStore } from './use_vehicle_store'
 
 const require = createRequire(import.meta.url)
@@ -109,5 +109,96 @@ describe('交通支出与车主模式共用账单', () => {
     expect(store.costSummary.totalCost).toBe(20000)
     expect(store.costSummary.expenses).toEqual([])
     expect(store.fuelLogs[0].transactionId).toBe(billId)
+  })
+
+  it('从车主费用移除关联账单和燃油费后，原始账单仍保留', async () => {
+    setActivePinia(createPinia())
+    const ledger = useTransactionStore()
+    const store = useVehicleStore()
+    await Promise.all([store.initialize(), ledger.initialize()])
+    await store.createVehicle({
+      name: '测试家用车', vehicleType: 'ICE', licensePlate: '测A10002', vinLastFour: '',
+      initialMileage: 1000, currentMileage: 1200, fuelUnit: 'L',
+    })
+    store.setPeriodMode('ALL')
+    const parkingId = await ledger.createTransaction({
+      accountId: ledger.accounts[0].id,
+      categoryId: `${transportId}:1`,
+      amount: 1500,
+      flowType: 'EXPENSE',
+      transactedAt: new Date(2026, 11, 20, 10, 0).getTime(),
+      merchant: '测试停车场',
+      remark: '',
+      sourceTag: '手动记账',
+      isVehicleExpense: true,
+      vehicleId: store.selectedVehicle!.id,
+    })
+    const fuelBillId = await ledger.createTransaction({
+      accountId: ledger.accounts[0].id,
+      categoryId: `${transportId}:0`,
+      amount: 8800,
+      flowType: 'EXPENSE',
+      transactedAt: new Date(2026, 11, 21, 18, 30).getTime(),
+      merchant: '测试加油站',
+      remark: '',
+      sourceTag: '手动记账',
+      isVehicleExpense: true,
+      vehicleId: store.selectedVehicle!.id,
+    })
+    await store.createFuelLog({
+      fuelDate: new Date(2026, 11, 21, 18, 30).getTime(),
+      odometer: 1200,
+      volume: 10,
+      unitPrice: 880,
+      totalAmount: 8800,
+      fuelGrade: '95#',
+      isFull: true,
+      transactionId: fuelBillId,
+    })
+    expect(store.costSummary.expenseCount).toBe(2)
+
+    const parking = ledger.transactions.find((row) => row.id === parkingId)!
+    await ledger.updateTransaction(parkingId, vehicleBindDraft(parking, null, false))
+    const fuel = store.fuelLogs.find((log) => log.transactionId === fuelBillId)!
+    await store.deleteFuelLog(fuel.id)
+    const fuelBill = ledger.transactions.find((row) => row.id === fuelBillId)!
+    await ledger.updateTransaction(fuelBillId, vehicleBindDraft(fuelBill, null, false))
+
+    expect(ledger.transactions.find((row) => row.id === parkingId)).toMatchObject({
+      amount: 1500, isVehicleExpense: false, vehicleId: null,
+    })
+    expect(ledger.transactions.find((row) => row.id === fuelBillId)).toMatchObject({
+      amount: 8800, isVehicleExpense: false, vehicleId: null,
+    })
+    expect(store.fuelLogs).toEqual([])
+    expect(store.costSummary.expenses.map((row) => row.id)).not.toContain(parkingId)
+    expect(store.costSummary.expenses.map((row) => row.id)).not.toContain(fuelBillId)
+    expect(store.costSummary.expenseCount).toBe(0)
+    expect(store.costSummary.totalCost).toBe(0)
+  })
+
+  it('新增维保记录可以删除，且不会生成日常账单', async () => {
+    setActivePinia(createPinia())
+    const ledger = useTransactionStore()
+    const store = useVehicleStore()
+    await Promise.all([store.initialize(), ledger.initialize()])
+    await store.createVehicle({
+      name: '测试家用车', vehicleType: 'ICE', licensePlate: '测A10003', vinLastFour: '',
+      initialMileage: 1000, currentMileage: 1200, fuelUnit: 'L',
+    })
+    await store.selectVehicle(store.vehicles[0].id)
+    const before = ledger.transactions.length
+    await store.createMaintenanceLog({
+      serviceDate: '2026-12-22',
+      mileage: 1200,
+      serviceShop: '测试门店',
+      itemsSummary: '更换机油',
+      cost: 68000,
+      nextServiceMileage: null,
+    })
+    expect(store.maintenanceLogs).toHaveLength(1)
+    await store.deleteMaintenanceLog(store.maintenanceLogs[0].id)
+    expect(store.maintenanceLogs).toEqual([])
+    expect(ledger.transactions).toHaveLength(before)
   })
 })

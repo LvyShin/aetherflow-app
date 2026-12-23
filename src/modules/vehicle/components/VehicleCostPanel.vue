@@ -198,6 +198,23 @@ function selectMonth(event: Event): void {
       </div>
     </section>
 
+    <section class="compare-card">
+      <header>
+        <strong>年度对比</strong>
+      </header>
+      <div class="bars">
+        <div v-for="item in summary.yearCompare" :key="item.year" class="bar-col">
+          <strong>¥{{ formatCents(item.amount) }}</strong>
+          <div class="track">
+            <i :style="{ height: `${Math.max((item.amount / maxYearAmount) * 100, 4)}%` }" />
+          </div>
+          <span>{{ item.year }}</span>
+        </div>
+      </div>
+    </section>
+
+    <VehicleSharePanel by-category :items="summary.ranks" :total-cost="summary.totalCost" />
+
     <section class="rank-card">
       <header>
         <strong>费用记录</strong>
@@ -230,23 +247,6 @@ function selectMonth(event: Event): void {
         显示更多
       </button>
     </section>
-
-    <section class="compare-card">
-      <header>
-        <strong>年度对比</strong>
-      </header>
-      <div class="bars">
-        <div v-for="item in summary.yearCompare" :key="item.year" class="bar-col">
-          <strong>¥{{ formatCents(item.amount) }}</strong>
-          <div class="track">
-            <i :style="{ height: `${Math.max((item.amount / maxYearAmount) * 100, 4)}%` }" />
-          </div>
-          <span>{{ item.year }}</span>
-        </div>
-      </div>
-    </section>
-
-    <VehicleSharePanel by-category :items="summary.ranks" :total-cost="summary.totalCost" />
   </div>
 </template>
 

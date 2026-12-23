@@ -102,20 +102,22 @@ function submit(): void {
       @select-subcategory="selectSubcategory"
     />
 
-    <label v-if="isTraffic" class="vehicle-link">
-      <span>同步到车主模式</span>
-      <input v-model="form.syncToVehicle" type="checkbox" aria-label="同步到车主模式" />
-    </label>
-    <label v-if="isTraffic && form.syncToVehicle" class="vehicle-link">
-      关联载具
-      <select v-if="vehicleStore.vehicles.length > 1" v-model="form.vehicleId" aria-label="关联载具">
-        <option :value="null">全部载具 · 未指定</option>
-        <option v-for="vehicle in vehicleStore.vehicles" :key="vehicle.id" :value="vehicle.id">
-          {{ vehicle.name }} {{ vehicle.licensePlate }}
-        </option>
-      </select>
-      <span v-else>{{ vehicleStore.vehicles[0]?.name ?? '未关联载具' }}</span>
-    </label>
+    <div v-if="isTraffic" class="vehicle-bind">
+      <label class="vehicle-link">
+        <span>同步到车主模式</span>
+        <input v-model="form.syncToVehicle" type="checkbox" aria-label="同步到车主模式" />
+      </label>
+      <label v-if="form.syncToVehicle" class="vehicle-link">
+        关联载具
+        <select v-if="vehicleStore.vehicles.length > 1" v-model="form.vehicleId" aria-label="关联载具">
+          <option :value="null">全部载具 · 未指定</option>
+          <option v-for="vehicle in vehicleStore.vehicles" :key="vehicle.id" :value="vehicle.id">
+            {{ vehicle.name }} {{ vehicle.licensePlate }}
+          </option>
+        </select>
+        <span v-else>{{ vehicleStore.vehicles[0]?.name ?? '未关联载具' }}</span>
+      </label>
+    </div>
 
     <TransactionFormFields
       v-model:account-id="form.accountId"
@@ -138,10 +140,18 @@ function submit(): void {
 </template>
 
 <style scoped>
+.vehicle-bind {
+  display: grid;
+  gap: 8px;
+  padding: 4px 0 2px;
+  background: var(--surface);
+}
+
 .vehicle-link {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 36px;
   color: var(--muted-strong);
   font-size: 0.72rem;
 }
@@ -211,5 +221,9 @@ function submit(): void {
   padding-top: 14px;
   overflow-y: auto;
   background: var(--surface);
+}
+
+.base-sheet.editor-sheet > * {
+  flex-shrink: 0;
 }
 </style>

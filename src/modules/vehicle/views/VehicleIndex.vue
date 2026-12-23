@@ -7,6 +7,7 @@ import VehicleCostPanel from '../components/VehicleCostPanel.vue'
 import VehicleEditorSheet from '../components/VehicleEditorSheet.vue'
 import VehicleExpenseSheet from '../components/VehicleExpenseSheet.vue'
 import type { TransactionView } from '../../transactions/models/transaction'
+import { useTransactionStore } from '../../transactions/stores/use_transaction_store'
 import VehicleFuelSheet from '../components/VehicleFuelSheet.vue'
 import VehicleHeaderCard from '../components/VehicleHeaderCard.vue'
 import VehicleImportSheet from '../components/VehicleImportSheet.vue'
@@ -20,10 +21,12 @@ import type {
   VehicleEntity,
 } from '../models/vehicle'
 import { resolveEnergyBillBind } from '../composables/use_energy_bill_bind'
+import { vehicleBindDraft } from '../services/vehicle_expense'
 import { isEnergyExpense } from '../services/vehicle_fuel_bind'
 import { useVehicleStore } from '../stores/use_vehicle_store'
 
 const store = useVehicleStore()
+const ledger = useTransactionStore()
 const {
   vehicles,
   selectedVehicleId,
@@ -264,11 +267,22 @@ async function expenseSaved(timestamp: number, vehicleId: string | null): Promis
 async function bindSaved(
   timestamp: number,
   vehicleId: string | null,
-  bill: TransactionView,
+  bills: TransactionView[],
 ): Promise<void> {
   bindOpen.value = false
   await expenseSaved(timestamp, vehicleId)
-  if (isEnergyExpense(bill)) await openEnergyExpense(bill)
+  const energyBills = bills.filter(isEnergyExpense)
+  if (bills.length === 1 && energyBills.length === 1) {
+    await openEnergyExpense(energyBills[0])
+    return
+  }
+  for (const bill of energyBills) {
+    try {
+      await resolveEnergyBillBind(bill, bill.vehicleId ?? vehicleId)
+    } catch (reason) {
+      window.alert(reason instanceof Error ? reason.message : '打开加油记录失败')
+    }
+  }
 }
 
 async function handleSaveFuel(
@@ -292,11 +306,48 @@ async function handleSaveFuel(
   }
 }
 
+async function unbindBill(row: TransactionView): Promise<void> {
+  const latest = ledger.transactions.find((item) => item.id === row.id) ?? row
+  if (!latest.isVehicleExpense) return
+  await ledger.updateTransaction(latest.id, vehicleBindDraft(latest, null, false))
+}
+
+async function releaseVehicleBill(row: TransactionView): Promise<void> {
+  const fuel = (await store.listAllFuelLogs()).find((log) => log.transactionId === row.id)
+  if (fuel) await store.deleteFuelLog(fuel.id)
+  await unbindBill(row)
+}
+
+async function handleRemoveExpense(): Promise<void> {
+  if (!editingExpense.value) return
+  if (!window.confirm('从车主费用中移除这条记录？原始账单会保留。')) return
+  try {
+    await releaseVehicleBill(editingExpense.value)
+    expenseOpen.value = false
+    editingExpense.value = null
+  } catch (reason) {
+    window.alert(reason instanceof Error ? reason.message : '移除费用失败')
+  }
+}
+
 async function handleDeleteFuel(): Promise<void> {
-  if (!editingFuelLog.value) return
+  const log = editingFuelLog.value
+  const bill = pendingFuelBill.value
+    ?? (log?.transactionId ? ledger.transactions.find((row) => row.id === log.transactionId) ?? null : null)
+  if (bill) {
+    if (!window.confirm('从车主费用中移除这条记录？原始账单会保留。')) return
+    try {
+      await releaseVehicleBill(bill)
+      closeFuelSheet()
+    } catch (reason) {
+      window.alert(reason instanceof Error ? reason.message : '移除费用失败')
+    }
+    return
+  }
+  if (!log) return
   if (!window.confirm('确定删除这条补能记录吗？')) return
   try {
-    await store.deleteFuelLog(editingFuelLog.value.id)
+    await store.deleteFuelLog(log.id)
     closeFuelSheet()
   } catch (reason) {
     window.alert(reason instanceof Error ? reason.message : '删除补能失败')
@@ -329,11 +380,15 @@ async function handleSaveMaint(
   }
 }
 
-async function handleDeleteMaint(): Promise<void> {
-  if (!editingMaintLog.value) return
+async function handleDeleteMaint(log: MaintenanceLogEntity | null = editingMaintLog.value): Promise<void> {
+  if (!log) return
   if (!window.confirm('确定删除这条维保记录吗？')) return
   try {
-    await store.deleteMaintenanceLog(editingMaintLog.value.id)
+    await store.deleteMaintenanceLog(log.id)
+    if (log.transactionId) {
+      const row = ledger.transactions.find((item) => item.id === log.transactionId)
+      if (row) await unbindBill(row)
+    }
     maintOpen.value = false
     editingMaintLog.value = null
   } catch (reason) {
@@ -432,6 +487,7 @@ async function handleDeleteMaint(): Promise<void> {
         :recent-label="recentMaintenanceLabel"
         :vehicle-names="vehicleNames"
         @add="startAction('maintenance')"
+        @remove="handleDeleteMaint"
         @select="openEditMaint"
       />
     </template>
@@ -447,12 +503,13 @@ async function handleDeleteMaint(): Promise<void> {
       :expense="editingExpense"
       @add-vehicle="addVehicleForFuel"
       @close="expenseOpen = false"
+      @remove="handleRemoveExpense"
       @saved="expenseSaved"
     />
     <VehicleBindSheet
       v-if="bindOpen"
       @close="bindOpen = false"
-      @saved="(timestamp, vehicleId, bill) => { void bindSaved(timestamp, vehicleId, bill) }"
+      @saved="(timestamp, vehicleId, bills) => { void bindSaved(timestamp, vehicleId, bills) }"
     />
     <VehicleEditorSheet
       :open="editorOpen"
@@ -478,7 +535,7 @@ async function handleDeleteMaint(): Promise<void> {
       :maintenance-log="editingMaintLog"
       open
       @close="maintOpen = false; editingMaintLog = null"
-      @remove="handleDeleteMaint"
+      @remove="() => { void handleDeleteMaint() }"
       @save="handleSaveMaint"
     />
     <VehicleImportSheet

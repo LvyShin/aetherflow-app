@@ -10,12 +10,12 @@ import { useVehicleStore } from '../stores/use_vehicle_store'
 
 const emit = defineEmits<{
   close: []
-  saved: [timestamp: number, vehicleId: string | null, bill: TransactionView]
+  saved: [timestamp: number, vehicleId: string | null, bills: TransactionView[]]
 }>()
 const ledger = useTransactionStore()
 const store = useVehicleStore()
 const keyword = ref('')
-const selectedId = ref('')
+const selectedIds = ref<string[]>([])
 const vehicleId = ref(store.selectedVehicle?.id ?? (store.vehicles.length === 1 ? store.vehicles[0].id : null))
 const saving = ref(false)
 const error = ref('')
@@ -33,24 +33,30 @@ const candidates = computed(() => {
 
 async function submit(): Promise<void> {
   if (saving.value) return
-  const row = candidates.value.find((item) => item.id === selectedId.value)
-  if (!row) {
-    error.value = '请先选中一笔交通账单'
+  const rows = candidates.value.filter((item) => selectedIds.value.includes(item.id))
+  if (!rows.length) {
+    error.value = '请先选择交通账单'
     return
   }
-  if (isEnergyExpense(row) && !vehicleId.value && store.vehicles.length !== 1) {
+  if (rows.some(isEnergyExpense) && !vehicleId.value && store.vehicles.length !== 1) {
     error.value = '燃油费或充电费需要先指定载具'
     return
   }
   saving.value = true
   error.value = ''
   try {
-    if (ledger.transactions.find((item) => item.id === row.id)?.version !== row.version) {
-      throw new Error('账单已变更，请重新打开')
+    const bound: TransactionView[] = []
+    for (const row of rows) {
+      if (ledger.transactions.find((item) => item.id === row.id)?.version !== row.version) {
+        throw new Error('账单已变更，请重新打开')
+      }
+      await ledger.updateTransaction(row.id, vehicleBindDraft(row, vehicleId.value, true))
+      bound.push(ledger.transactions.find((item) => item.id === row.id) ?? {
+        ...row, isVehicleExpense: true, vehicleId: vehicleId.value,
+      })
     }
-    await ledger.updateTransaction(row.id, vehicleBindDraft(row, vehicleId.value, true))
-    const bound = ledger.transactions.find((item) => item.id === row.id) ?? { ...row, isVehicleExpense: true, vehicleId: vehicleId.value }
-    emit('saved', row.transactedAt, vehicleId.value, bound)
+    const latest = Math.max(...bound.map((row) => row.transactedAt))
+    emit('saved', latest, vehicleId.value, bound)
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : '绑定失败，请重试'
   } finally {
@@ -69,9 +75,9 @@ function candidateLabel(row: TransactionView): string {
       <header>
         <button type="button" :disabled="saving" @click="emit('close')">取消</button>
         <strong>关联交通账单</strong>
-        <button class="submit" :disabled="saving">{{ saving ? '绑定中…' : '绑定' }}</button>
+        <button class="submit" :disabled="saving">{{ saving ? '绑定中…' : `绑定${selectedIds.length ? ` ${selectedIds.length}` : ''}` }}</button>
       </header>
-      <p>只显示尚未同步到车主模式的交通支出。绑定后计入费用记录，不会再记一笔。</p>
+      <p>只显示尚未同步到车主模式的交通支出。可多选，绑定后计入费用记录，不会再记一笔。</p>
       <label>关联载具
         <select v-model="vehicleId">
           <option v-if="store.vehicles.length !== 1" :value="null">未指定载具</option>
@@ -83,7 +89,7 @@ function candidateLabel(row: TransactionView): string {
       <input v-model="keyword" type="search" placeholder="搜索商户、分类、日期或金额" aria-label="搜索交通账单" />
       <div class="candidates">
         <label v-for="row in candidates" :key="row.id">
-          <input v-model="selectedId" type="radio" name="traffic" :value="row.id" />
+          <input v-model="selectedIds" type="checkbox" :value="row.id" />
           <span>{{ candidateLabel(row) }}<small>{{ expenseDay(row.transactedAt) }} · {{ row.accountName }}</small></span>
           <b>¥{{ formatCentsPlain(row.amount) }}</b>
         </label>

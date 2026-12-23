@@ -95,7 +95,7 @@ function toDateTimeLocal(date: Date): string {
     :amount="form.totalYuan"
     :open="open"
     :editing="!!fuelLog || !!prefill"
-    :removable="!!fuelLog"
+    :removable="!!fuelLog || !!prefill"
     :kind="charging ? '充电' : '加油'"
     :choices="charging ? ['快充', '慢充', '家充'] : ['92#', '95#', '98#']"
     :detail="fuelLog?.fuelGrade ?? (charging ? '快充' : '95#')"
