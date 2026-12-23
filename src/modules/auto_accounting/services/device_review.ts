@@ -13,6 +13,9 @@ export interface DeviceCandidate {
   eventId: string
 }
 
+// 金额只取数字本身。短信规范化后，中文逗号会变成 ASCII 逗号，不能算进金额。
+const YUAN = '[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d{1,2})?'
+
 // 历史补录比实时解析更保守：确认来源、完成动作和唯一的人民币交易金额。
 function trustedReceipt(event: RawPaymentEvent, parsed: ParsedPayment): boolean {
   const text = parsed.remark
@@ -20,18 +23,23 @@ function trustedReceipt(event: RawPaymentEvent, parsed: ParsedPayment): boolean 
   if (/忽略|无需理会|假如|(?:如|若|如果)(?:您|你)?(?:已|成功)|(?:即将|计划|拟|将|待|未|可)(?:为您)?(?:消费|支出|扣费|转入|转出|存入|汇入|收款)|赠送|立减|优惠|返现|奖励|抽奖|领取|[?？]/.test(text)) return false
   const sms = event.channel === 'sms'
   if (sms && !/^(?:\+?86)?(?:955(?:55|88|33|99|66|80|59|08|11|61|28|77|58|68|95)|96\d{3})$/.test(event.title.trim())) return false
-  if (!sms && event.channel === 'wechat' && !/^(微信支付(?:助手)?|微信收款助手|收款助手)$/.test(event.title.trim())) return false
+  if (!sms && event.channel === 'wechat' && !/^(微信支付(?:助手)?|微信收款助手|收款助手|微信转账|微信)$/.test(event.title.trim())) return false
   // 不将余额、可用额度当作第二笔交易；其余多金额和方向冲突一律交给人工。
-  const body = text.replace(/(?:余额|结余|可用额度)[:\s]*(?:人民币|¥)?[\d,.]+元?/g, '')
-  const amounts = [...body.matchAll(/(?:人民币|¥|CNY|RMB)\s*[\d,.]+(?:元)?|[\d,.]+元/gi)]
+  const body = text.replace(new RegExp(`(?:余额|结余|可用额度)[:\\s]*(?:人民币|¥)?${YUAN}元?`, 'g'), '')
+  const amounts = [...body.matchAll(new RegExp(`(?:人民币|¥|CNY|RMB)\\s*${YUAN}(?:元)?|${YUAN}元`, 'gi'))]
   if (amounts.length !== 1) return false
-  const value = amounts[0][0].replace(/人民币|¥|CNY|RMB|元|\s/gi, '')
+  const value = amounts[0][0].replace(/人民币|¥|CNY|RMB|元|\s|[+-]/gi, '')
   if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(value)
     || parseYuanTextToCents(value) !== parsed.amountCents) return false
+  const peerCollected = /(?:对方|收款人|好友)已(?:收款|收钱|领取|到账)|(?:转账|转给).{0,36}已被.{0,24}(?:接收|领取|收款)/.test(body)
   const expense = /已支付|已付款|已扣款|已扣费|支付成功|付款成功|扣款成功|成功支付|成功付款/.test(body)
-    || (sms && /(?:尾号\d{4}|银行卡|信用卡|储蓄卡|借记卡|账户|【[^】]+银行】).{0,36}(?:消费|支出|扣款|转出)/.test(body))
-  const income = /收款到账|收款成功|已到账|已入账|已收款|成功收款/.test(body)
+    || (sms && /(?:尾号\d{4}|银行卡|信用卡|储蓄卡|借记卡|账户|【[^】]+银行】).{0,48}(?:消费|支出|扣款|转出|转账完成|付款完成)/.test(body))
+    || (sms && /完成(?:微信支付|财付通|支付宝)?交易人民币\s*-/.test(body))
+    || (!sms && (peerCollected || /转账(?:已?成功|已?完成)|转账-转给/.test(body)))
+  const income = !peerCollected && (/收款到账|收款成功|已到账|已入账|已收款|成功收款/.test(body)
     || (sms && /(?:尾号\d{4}|银行卡|储蓄卡|借记卡|账户|【[^】]+银行】).{0,36}(?:收入|存入|汇入|转入)/.test(body))
+    || (sms && /向您.{0,20}(?:账户|尾号|卡).{0,36}完成.{0,20}交易/.test(body) && !/人民币\s*-/.test(body))
+    || (!sms && /你已收款|已存入零钱|收到转账/.test(body)))
   return parsed.flowType === 'EXPENSE' ? expense && !income : income && !expense
 }
 

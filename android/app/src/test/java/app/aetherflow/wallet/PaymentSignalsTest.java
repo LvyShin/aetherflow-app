@@ -32,6 +32,10 @@ public class PaymentSignalsTest {
         assertTrue(PaymentSignals.acceptsSms("106123456", "【商户平台】退款成功12.34元"));
         assertFalse(PaymentSignals.acceptsSms("13800000000", "【支付宝】您已支付25.00元"));
         assertFalse(PaymentSignals.acceptsSms("106123456", "验证码123456，您已支付25.00元"));
+        assertTrue(PaymentSignals.acceptsSms("95599",
+            "【中国农业银行】您尾号1234账户12月21日20:45向微信转账完成微信支付交易人民币-1200.00，余额390.44，详见掌银。"));
+        assertTrue(PaymentSignals.acceptsSms("95599",
+            "【中国农业银行】微信支付微信转账于12月21日00:33向您尾号1234账户完成财付通交易人民币10.00，余额147.44，详见掌银。"));
     }
 
     @Test
@@ -70,6 +74,35 @@ public class PaymentSignalsTest {
         assertFalse(PaymentSignals.acceptsNotification("alipay", "支付宝", "付款码 123456"));
         assertTrue(PaymentSignals.acceptsNotification("wechat", "微信支付", "收到转账18.50元"));
         assertTrue(PaymentSignals.acceptsNotification("wechat", "微信", "微信支付：转账成功18.50元"));
+        assertEquals("微信", PaymentSignals.resolveWechatTitle("微信", "", "测试房东"));
+        assertEquals("微信支付", PaymentSignals.resolveWechatTitle("微信", "", "微信支付"));
+        assertEquals("微信支付", PaymentSignals.resolveWechatTitle("微信", "微信支付", "测试房东"));
+        assertTrue(PaymentSignals.acceptsNotification("wechat",
+            PaymentSignals.resolveWechatTitle("微信", "", "测试房东"), "转账成功，转账金额：¥200.00"));
+        assertFalse(PaymentSignals.acceptsNotification("wechat",
+            PaymentSignals.resolveWechatTitle("微信", "", "测试房东"), "测试房东：我向你转账200元了"));
+        assertTrue(PaymentSignals.isCompletedWechatTransfer("对方已收款，转账金额：¥1200.00"));
+        assertTrue(PaymentSignals.isCompletedWechatTransfer("[转账]对方已收款1200.00元"));
+        assertTrue(PaymentSignals.isCompletedWechatTransfer("你已收款，转账金额：¥20.00，已存入零钱"));
+        assertFalse(PaymentSignals.isCompletedWechatTransfer("[转账]请收款1200.00元"));
+        assertFalse(PaymentSignals.isCompletedWechatTransfer("测试房东：我向你转账200元了"));
+        assertFalse(PaymentSignals.isCompletedWechatTransfer("转账成功200元"));
+        assertEquals("微信支付", PaymentSignals.promoteWechatTitle("测试房东", "测试房东",
+            "对方已收款，转账金额：¥1200.00"));
+        assertEquals("微信支付", PaymentSignals.promoteWechatTitle("微信", "微信",
+            "[转账]对方已收款1200.00元"));
+        assertEquals("测试房东", PaymentSignals.promoteWechatTitle("测试房东", "测试房东",
+            "[转账]请收款1200.00元"));
+        assertEquals("转账完成，转给测试房东\n对方已收款，转账金额：¥1200.00",
+            PaymentSignals.promoteWechatText("测试房东", "测试房东", "对方已收款，转账金额：¥1200.00"));
+        assertTrue(PaymentSignals.acceptsNotification("wechat", "测试房东",
+            "对方已收款，转账金额：¥1200.00"));
+        assertTrue(PaymentSignals.acceptsNotification("wechat", "微信",
+            "[转账]对方已收款1200.00元"));
+        assertFalse(PaymentSignals.acceptsNotification("wechat", "测试房东",
+            "[转账]请收款1200.00元"));
+        assertFalse(PaymentSignals.acceptsNotification("wechat", "测试房东",
+            "转账成功200元"));
         for (String channel : new String[]{"alipay", "unionpay", "jd", "taobao", "meituan", "douyin"}) {
             assertTrue(PaymentSignals.acceptsNotification(channel, "订单通知", "订单实付¥31.50"));
         }

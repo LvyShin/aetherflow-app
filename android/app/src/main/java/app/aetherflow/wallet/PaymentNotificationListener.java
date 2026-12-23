@@ -106,15 +106,17 @@ public class PaymentNotificationListener extends NotificationListenerService {
         String title = safeText(extras.getCharSequence(Notification.EXTRA_TITLE));
         String expandedTitle = safeText(extras.getCharSequence(Notification.EXTRA_TITLE_BIG));
         Bundle latest = latestMessage(extras);
-        if ("wechat".equals(channel) && PaymentSignals.isWechatApp(title)) {
-            String sender = messageSender(latest);
-            if (!sender.isEmpty()) title = sender;
-            else if (PaymentSignals.isWechatSource(expandedTitle)) title = expandedTitle;
+        String sender = messageSender(latest);
+        String text = latest == null ? notificationText(extras, notification.tickerText)
+            : safeText(latest.getCharSequence("text"));
+        if ("wechat".equals(channel)) {
+            String rawTitle = title;
+            title = PaymentSignals.resolveWechatTitle(title, expandedTitle, sender);
+            title = PaymentSignals.promoteWechatTitle(rawTitle, title, text);
+            text = PaymentSignals.promoteWechatText(rawTitle, sender, text);
         } else if (title.isEmpty()) {
             title = expandedTitle;
         }
-        String text = latest == null ? notificationText(extras, notification.tickerText)
-            : safeText(latest.getCharSequence("text"));
 
         if (TextUtils.isEmpty(title) && TextUtils.isEmpty(text)) {
             if (live) PaymentEventStore.filtered(this, channel, "empty");

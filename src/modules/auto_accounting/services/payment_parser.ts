@@ -34,7 +34,7 @@ const INVALID = [
 ]
 
 const WECHAT_SOURCE = /^(?:微信支付|微信收款|微信转账|微信红包|微信商家助手|收款助手|支付助手|零钱通)/
-const WECHAT_RECEIPT = /^(?:支付成功|付款成功|转账成功|转账完成|收到转账|收款到账|退款成功|已支付|支付凭证|(?:扫二维码|扫码|二维码)付款(?=成功|人民币|[:\s¥\d]))/
+const WECHAT_RECEIPT = /^(?:支付成功|付款成功|转账成功|转账完成|收到转账|收款到账|退款成功|已支付|支付凭证|\[(?:微信)?转账\]|(?:对方已收款|对方已收钱|你已收款|已存入零钱|转账-转给)(?=[:,。!\s¥\d]|人民币|成功|$)|(?:扫二维码|扫码|二维码)付款(?=成功|人民币|[:\s¥\d]))/
 const RECEIPT_TITLE = /^(?:支付|付款|收款|到账|转账|退款|扣款|交易|订单|消费|动账|资金|扫码付款|扫二维码付款|二维码付款|已支付|收到转账)/
 const APP_TITLE = /^(?:支付宝|财付通|云闪付|银联|京东|淘宝|天猫|美团|抖音|卡包)/
 const NUMERIC_SENDER = /^\+?\d[\d -]*$/
@@ -118,8 +118,12 @@ export async function toAutoAccountingDraft(
     flowType: parsed.flowType,
     transactedAt: parsed.transactedAt,
     merchant: parsed.merchant,
-    // 账本不保存整条短信、余额、卡号或会话原文。
-    remark: [sourceTagForChannel(channel), cardTail ? `尾号${cardTail}` : ''].filter(Boolean).join(' · '),
+    // 账本不保存整条短信、余额、卡号或会话原文。商户名已在标题时，备注只补对方或卡尾号。
+    remark: [
+      sourceTagForChannel(channel),
+      parsed.merchantName && parsed.merchantName !== parsed.merchant ? parsed.merchantName : '',
+      cardTail ? `尾号${cardTail}` : '',
+    ].filter(Boolean).join(' · '),
     sourceTag: sourceTagForChannel(channel),
     externalId,
     paymentReceipt: {
@@ -204,10 +208,16 @@ function detectFlowType(text: string, bankMessage: boolean): CategoryFlowType | 
   if (/(?:对方|收款人|好友)已(?:收款|收钱|领取|到账)|(?:转账|转给).{0,36}已被.{0,24}(?:接收|领取|收款)|(?:消费|支出|扣款|转出)已?入账/.test(text)) return 'EXPENSE'
   if (/(?:[你您](?:已|成功)?|已)向(?![你您]).{1,24}转账|[你您]已?转账?给.{1,24}已收款/.test(text)) return 'EXPENSE'
   if (INCOME.test(text) || /(?:你|您)领取了.{0,12}红包/.test(text)) return 'INCOME'
+  // 银行入账常写「向您尾号账户完成交易」，不能按聊天里的「向你转账」直接丢弃。
+  if (bankMessage && /向您.{0,20}(?:账户|尾号|卡).{0,36}完成.{0,20}交易/.test(text) && !/人民币\s*-/.test(text)) {
+    return 'INCOME'
+  }
   // 单独的「转账」「转账金额」以及别人发来的待收转账都不表示已完成。
-  if (/(?:向|转账给|转给)[你您]|给[你您]转账/.test(text)) return null
+  if (!bankMessage && /(?:向|转账给|转给)[你您]|给[你您]转账/.test(text)) return null
   if (/转账(?:已?成功|已?完成|支出)|(?:成功|已|已完成)(?:转账|转给)/.test(text)) return 'EXPENSE'
+  if (bankMessage && /完成(?:微信支付|财付通|支付宝)?交易/.test(text) && /人民币\s*-/.test(text)) return 'EXPENSE'
   if (/(?:扫二维码|扫码|二维码)付款给|已(?:扫二维码|扫码|二维码)付款/.test(text)) return 'EXPENSE'
+  if (/转账-转给/.test(text)) return 'EXPENSE'
   if (RECEIPT.test(text) && /(?:扫二维码|扫码|二维码)付款|转给|转账给|收款方|收款人|支付方式|付款方式|转账凭证|微信支付交易凭证/.test(text)) return 'EXPENSE'
   if (bankMessage && /快捷支付|转账[:\s]*(?:人民币|RMB|CNY|¥|\d)/i.test(text)) return 'EXPENSE'
   if (EXPENSE.test(text)) return 'EXPENSE'

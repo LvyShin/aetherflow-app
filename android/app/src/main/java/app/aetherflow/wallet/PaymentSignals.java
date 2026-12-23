@@ -25,7 +25,18 @@ final class PaymentSignals {
     private static final Pattern WECHAT_LABEL = Pattern.compile("^" + WECHAT_ALIAS + "(?=:|$)");
     private static final Pattern WECHAT_RECEIPT = Pattern.compile(
         "^" + PREFIX + "(?:[\\[【]?(?:微信支付|微信收款助手|微信转账|收款助手|微信红包|支付凭证)|"
-        + "(?:扫二维码付款|扫码付款|二维码付款|付款成功|支付成功|转账成功|转账完成|收到转账|收款到账|退款成功|已支付)(?=[:,。!\\s¥\\d]|人民币|成功))"
+        + "\\[(?:微信)?转账\\]|"
+        + "(?:扫二维码付款|扫码付款|二维码付款|付款成功|支付成功|转账成功|转账完成|收到转账|收款到账|退款成功|已支付|"
+        + "对方已收款|对方已收钱|你已收款|已存入零钱|转账-转给)(?=[:,。!\\s¥\\d]|人民币|成功|$))"
+    );
+    private static final Pattern WECHAT_TRANSFER_PENDING = Pattern.compile(
+        "请(?:确认)?收款|请查收|请收下|等待对方|待(?:接收|领取|确认|收款)|尚未收款|向[你您]转账"
+    );
+    private static final Pattern WECHAT_TRANSFER_OFFICIAL = Pattern.compile(
+        "\\[(?:微信)?转账\\]|微信转账|转账-转给|对方已收款|对方已收钱|你已收款|已存入零钱|转账金额"
+    );
+    private static final Pattern WECHAT_TRANSFER_DONE = Pattern.compile(
+        "对方已收款|对方已收钱|已被(?:接收|领取)|你已收款|已存入零钱|转账成功|转账完成|收款到账|转账-转给"
     );
     private static final Pattern RECEIPT_FIELDS = Pattern.compile(
         "^(?:支付金额|付款金额|交易金额|转账金额|收款金额|实付|商户|收款方|交易单号|支付方式|交易时间|退款金额|到账金额|支付时间|"
@@ -54,15 +65,73 @@ final class PaymentSignals {
         return WECHAT_SOURCE.matcher(normalize(title)).find();
     }
 
+    /**
+     * 微信会话通知的标题经常是「微信」，真正的支付来源在发送者或展开标题里。
+     * 联系人姓名不能替换标题，否则「转账成功」回执会被当成普通聊天丢掉。
+     */
+    static String resolveWechatTitle(String title, String expandedTitle, String sender) {
+        String current = title == null ? "" : title;
+        String expanded = expandedTitle == null ? "" : expandedTitle;
+        String from = sender == null ? "" : sender;
+        if (!isWechatApp(current)) return current.isEmpty() ? expanded : current;
+        if (isWechatSource(from)) return from;
+        if (isWechatSource(expanded)) return expanded;
+        return current;
+    }
+
+    /**
+     * 联系人会话里的已完成转账回执提升为微信支付标题，解析器才能入账。
+     * 普通聊天、待收款和没有官方转账标记的「转账成功」仍保持原标题。
+     */
+    static String promoteWechatTitle(String rawTitle, String resolvedTitle, String text) {
+        if (isWechatSource(resolvedTitle) || !isCompletedWechatTransfer(text)) return resolvedTitle;
+        if (isWechatApp(resolvedTitle) || isConversationTitle(rawTitle)) return "微信支付";
+        return resolvedTitle;
+    }
+
+    static String promoteWechatText(String rawTitle, String sender, String text) {
+        if (!isCompletedWechatTransfer(text)) return text;
+        String peer = conversationPeer(rawTitle, sender);
+        String body = text == null ? "" : text;
+        if (peer.isEmpty() || body.contains(peer) || body.contains("转给") || body.contains("来自")) return body;
+        return (isIncomingWechatTransfer(body) ? "收到转账，来自" : "转账完成，转给") + peer + "\n" + body;
+    }
+
+    static boolean isCompletedWechatTransfer(String text) {
+        String body = normalize(text == null ? "" : text);
+        if (body.isEmpty() || !body.matches("(?s).*\\d.*")) return false;
+        if (WECHAT_TRANSFER_PENDING.matcher(body).find()) return false;
+        return WECHAT_TRANSFER_OFFICIAL.matcher(body).find() && WECHAT_TRANSFER_DONE.matcher(body).find();
+    }
+
     static boolean acceptsNotification(String channel, String title, String text) {
         String combined = normalize(title + " " + text);
         if (SENSITIVE.matcher(combined).find() || !ACTION.matcher(combined).find()) return false;
         // 普通微信聊天中提到金额或“转账”不能当作支付凭证。
         if ("wechat".equals(channel)) {
             return isWechatSource(title)
-                || isWechatApp(title) && WECHAT_RECEIPT.matcher(normalize(text)).find();
+                || isWechatApp(title) && (WECHAT_RECEIPT.matcher(normalize(text)).find()
+                    || isCompletedWechatTransfer(text))
+                || isCompletedWechatTransfer(text);
         }
         return true;
+    }
+
+    private static boolean isConversationTitle(String title) {
+        String value = title == null ? "" : title;
+        return !value.isEmpty() && !isWechatApp(value) && !isWechatSource(value);
+    }
+
+    private static boolean isIncomingWechatTransfer(String text) {
+        String body = normalize(text);
+        return (body.contains("你已收款") || body.contains("已存入零钱") || body.contains("收款到账"))
+            && !body.contains("对方已收");
+    }
+
+    private static String conversationPeer(String rawTitle, String sender) {
+        if (isConversationTitle(rawTitle)) return rawTitle.trim();
+        if (isConversationTitle(sender)) return sender.trim();
+        return "";
     }
 
     static boolean acceptsSms(String sender, String body) {

@@ -98,7 +98,7 @@ describe('模拟系统事件 → 解析 → 实际 SQLite 入账', () => {
 
   it('模拟扫码付款凭证与转账完成通知，保留各自的投递时间', async () => {
     const scan = payment('com.tencent.mm', '微信支付', '交易凭证\n交易类型：扫二维码付款-给测试摊位\n付款金额：￥80.00')
-    const transfer = payment('com.tencent.mm', '微信', '微信支付助手：转账完成，转给测试收款人 200元')
+    const transfer = payment('com.tencent.mm', '微信支付', '转账完成，转给测试房东\n对方已收款，转账金额：¥200.00')
     scan.postedAt = new Date(2026, 11, 20, 12, 55).getTime()
     transfer.postedAt = new Date(2026, 11, 20, 16, 45).getTime()
     expect(await handlePaymentEvent(scan)).toBe('inserted')
@@ -108,7 +108,7 @@ describe('模拟系统事件 → 解析 → 实际 SQLite 入账', () => {
     const common = { accountId: 'account:wechat', flowType: 'EXPENSE', sourceTag: '微信通知记账' }
     expect(rows).toEqual(expect.arrayContaining([
       expect.objectContaining({ ...common, amount: 8000, merchant: '测试摊位', transactedAt: scan.postedAt }),
-      expect.objectContaining({ ...common, amount: 20000, merchant: '测试收款人', transactedAt: transfer.postedAt }),
+      expect.objectContaining({ ...common, amount: 20000, merchant: '测试房东', transactedAt: transfer.postedAt }),
     ]))
   })
 
