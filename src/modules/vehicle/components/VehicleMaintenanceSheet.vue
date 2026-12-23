@@ -66,6 +66,7 @@ function submit(itemsSummary: string, remark: string): void {
     kind="维保"
     :open="open"
     :editing="!!maintenanceLog"
+    :removable="!!maintenanceLog"
     :choices="['保养', '维修', '换胎']"
     :detail="maintenanceLog?.itemsSummary ?? ''"
     :remark="maintenanceLog?.remark"

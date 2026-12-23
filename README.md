@@ -22,12 +22,12 @@
   <a href="./docs/screenshots/vehicle_summary.png"><img src="./docs/screenshots/vehicle_summary.png" width="24%" alt="全部载具：费用总额和各车占比"></a>
   <a href="./docs/screenshots/vehicle_picker.png"><img src="./docs/screenshots/vehicle_picker.png" width="24%" alt="展开载具列表后切换或编辑车辆"></a>
   <a href="./docs/screenshots/vehicle_cost.png"><img src="./docs/screenshots/vehicle_cost.png" width="24%" alt="单车费用：合计花费、百公里能耗和年度对比"></a>
-  <a href="./docs/screenshots/vehicle_maintenance.png"><img src="./docs/screenshots/vehicle_maintenance.png" width="24%" alt="维保记录：服务日期、里程、项目、删除和下次建议里程"></a>
+  <a href="./docs/screenshots/vehicle_maintenance.png"><img src="./docs/screenshots/vehicle_maintenance.png" width="24%" alt="维保记录：服务日期、里程、项目和下次建议里程"></a>
 </p>
 
 1. 在「车主」点 **＋** 添加车辆。点顶部车型展开[载具列表](./docs/screenshots/vehicle_picker.png)，点其他车切换；点当前车辆或对应的铅笔图标编辑档案。
 2. 顶部点「记一笔」默认记录补能。点左上角「补能 ⇄」可切换到停车费、车辆保险等费用，无需先建车辆档案。普通费用与已绑定的交通账单共用一笔流水。点「记维保」单独记录保养或维修。
-3. 补能支持加油和充电。输入金额和单价可计算用量，输入用量和单价可计算金额。维保可多选项目，填写费用、门店、里程、下次建议里程和备注。点已有记录可编辑或删除。
+3. 补能支持加油和充电。输入金额和单价可计算用量，输入用量和单价可计算金额。维保可多选项目，填写费用、门店、里程、下次建议里程和备注。点已有记录进入编辑页，可保存修改或在底部删除。
 4. 批量导入时，按当前车辆和记录类型下载 CSV 或 XLSX 空模板，保留列名和顺序。使用 UTF-8 CSV 或 XLSX 首张表，文件不超过 2 MB、数据不超过 5000 行。先预览，有错误按行号修正后重选文件，确认后跳过重复项并追加记录。
 5. 「费用统计」可按月、按年或全部查看分类饼图，包含已绑定的交通支出、补能和收费维保。费用记录在年度对比和费用分类占比下方。账单里的交通支出不会自动进入车主模式，需在记账时打开「同步到车主模式」，或在费用记录中多选关联已有交通账单。燃油费、充电费绑定后会打开加油或充电记录，补全里程、用量和单价；若已有同一分钟、同一金额的补能记录，会提示是否合并。从车主费用中移除关联记录或燃油费时，原始账单仍保留。只有一辆车时，已绑定但未指定车辆的支出也计入该车；有多辆车时只计入「全部载具」，可点流水指定车辆。已关联同一账单的补能或维保只计一次。独立录入、导入的补能和维保不生成日常账单，请勿再记相同费用。新增的维保记录可以删除。
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
 import { formatCents } from '../../../shared/utils/money'
 import type { MaintenanceLogEntity } from '../models/vehicle'
 
@@ -9,10 +10,14 @@ const props = defineProps<{
   vehicleNames: Record<string, string>
 }>()
 
+const pageSize = 10
+const visibleCount = ref(pageSize)
+const visibleLogs = computed(() => props.logs.slice(0, visibleCount.value))
+watch(() => props.logs, () => { visibleCount.value = pageSize })
+
 const emit = defineEmits<{
   add: []
   select: [log: MaintenanceLogEntity]
-  remove: [log: MaintenanceLogEntity]
 }>()
 
 function vehicleLabel(vehicleId: string): string {
@@ -35,7 +40,7 @@ function vehicleLabel(vehicleId: string): string {
     </div>
 
     <article
-      v-for="log in logs"
+      v-for="log in visibleLogs"
       :key="log.id"
       class="timeline-card"
     >
@@ -59,8 +64,15 @@ function vehicleLabel(vehicleId: string): string {
           <em>点击编辑</em>
         </div>
       </button>
-      <button class="remove" type="button" @click="emit('remove', log)">删除</button>
     </article>
+    <button
+      v-if="logs.length > visibleCount"
+      class="more"
+      type="button"
+      @click="visibleCount += pageSize"
+    >
+      显示更多
+    </button>
   </div>
 </template>
 
@@ -121,10 +133,6 @@ em {
 }
 
 .timeline-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: start;
   width: 100%;
   padding: 14px 16px;
   border: 1px solid var(--line);
@@ -142,16 +150,6 @@ em {
   background: transparent;
   color: inherit;
   text-align: left;
-  cursor: pointer;
-}
-
-.remove {
-  padding: 4px 0;
-  border: 0;
-  background: transparent;
-  color: var(--danger);
-  font-size: 0.72rem;
-  font-weight: 700;
   cursor: pointer;
 }
 
@@ -204,5 +202,14 @@ footer {
 em {
   font-style: normal;
   color: var(--primary);
+}
+
+.more {
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 </style>

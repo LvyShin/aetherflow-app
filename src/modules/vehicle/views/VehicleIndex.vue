@@ -25,6 +25,8 @@ import { vehicleBindDraft } from '../services/vehicle_expense'
 import { isEnergyExpense } from '../services/vehicle_fuel_bind'
 import { useVehicleStore } from '../stores/use_vehicle_store'
 
+defineOptions({ name: 'VehicleIndex' })
+
 const store = useVehicleStore()
 const ledger = useTransactionStore()
 const {
@@ -380,7 +382,8 @@ async function handleSaveMaint(
   }
 }
 
-async function handleDeleteMaint(log: MaintenanceLogEntity | null = editingMaintLog.value): Promise<void> {
+async function handleDeleteMaint(): Promise<void> {
+  const log = editingMaintLog.value
   if (!log) return
   if (!window.confirm('确定删除这条维保记录吗？')) return
   try {
@@ -487,7 +490,6 @@ async function handleDeleteMaint(log: MaintenanceLogEntity | null = editingMaint
         :recent-label="recentMaintenanceLabel"
         :vehicle-names="vehicleNames"
         @add="startAction('maintenance')"
-        @remove="handleDeleteMaint"
         @select="openEditMaint"
       />
     </template>
@@ -535,7 +537,7 @@ async function handleDeleteMaint(log: MaintenanceLogEntity | null = editingMaint
       :maintenance-log="editingMaintLog"
       open
       @close="maintOpen = false; editingMaintLog = null"
-      @remove="() => { void handleDeleteMaint() }"
+      @remove="handleDeleteMaint"
       @save="handleSaveMaint"
     />
     <VehicleImportSheet
