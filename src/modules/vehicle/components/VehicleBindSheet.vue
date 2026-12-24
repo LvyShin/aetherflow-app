@@ -4,7 +4,7 @@ import BaseSheet from '../../../shared/components/BaseSheet.vue'
 import { formatCentsPlain } from '../../../shared/utils/money'
 import type { TransactionView } from '../../transactions/models/transaction'
 import { useTransactionStore } from '../../transactions/stores/use_transaction_store'
-import { expenseDay, expenseLabel, isTransportExpense, vehicleBindDraft } from '../services/vehicle_expense'
+import { expenseDay, expenseLabel, isVehicleSyncableExpense, vehicleBindDraft } from '../services/vehicle_expense'
 import { isEnergyExpense } from '../services/vehicle_fuel_bind'
 import { useVehicleStore } from '../stores/use_vehicle_store'
 
@@ -25,7 +25,7 @@ const visibleCount = ref(pageSize)
 const candidates = computed(() => {
   const text = keyword.value.trim().toLowerCase()
   return ledger.transactions.filter((row) => {
-    if (!isTransportExpense(row) || row.isVehicleExpense) return false
+    if (!isVehicleSyncableExpense(row) || row.isVehicleExpense) return false
     if (!text) return true
     return `${row.merchant} ${row.remark} ${row.subcategoryName} ${expenseDay(row.transactedAt)} ${formatCentsPlain(row.amount)}`
       .toLowerCase()
@@ -81,7 +81,7 @@ function candidateLabel(row: TransactionView): string {
         <strong>关联交通账单</strong>
         <button class="submit" :disabled="saving">{{ saving ? '绑定中…' : `绑定${selectedIds.length ? ` ${selectedIds.length}` : ''}` }}</button>
       </header>
-      <p>只显示尚未同步到车主模式的交通支出。可多选，绑定后计入费用记录，不会再记一笔。</p>
+      <p>只显示尚未同步到车主模式的交通支出，公共交通不在此列。可多选，绑定后计入费用记录，不会再记一笔。</p>
       <label>关联载具
         <select v-model="vehicleId">
           <option v-if="store.vehicles.length !== 1" :value="null">未指定载具</option>

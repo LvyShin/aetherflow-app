@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, toRef, watch } from 'vue'
-import { transportId } from '../../../vehicle/services/vehicle_expense'
+import { canSyncToVehicle } from '../../../vehicle/services/vehicle_expense'
 import { useVehicleStore } from '../../../vehicle/stores/use_vehicle_store'
 import type { AccountEntity } from '../../../accounts/models/account'
 import type { CategoryEntity, CategoryFlowType } from '../../../categories/models/category'
@@ -44,9 +44,19 @@ const {
 })
 
 const vehicleStore = useVehicleStore()
-const isTraffic = computed(() => props.open && form.primaryCategoryId === transportId)
+const selectedSubcategory = computed(() =>
+  props.categories.find((category) => category.id === (form.subcategoryId || form.primaryCategoryId)),
+)
+const isTraffic = computed(() =>
+  props.open && canSyncToVehicle(
+    form.primaryCategoryId,
+    form.subcategoryId || form.primaryCategoryId,
+    selectedSubcategory.value?.name ?? '',
+  ),
+)
 watch(isTraffic, (active) => {
   if (active) void vehicleStore.initialize()
+  else form.syncToVehicle = false
 }, { immediate: true })
 
 const flowModel = computed<CategoryFlowType>({

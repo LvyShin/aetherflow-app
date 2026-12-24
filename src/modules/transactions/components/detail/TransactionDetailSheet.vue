@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, toRef, watch } from 'vue'
-import { transportId } from '../../../vehicle/services/vehicle_expense'
+import { canSyncToVehicle } from '../../../vehicle/services/vehicle_expense'
 import { useVehicleStore } from '../../../vehicle/stores/use_vehicle_store'
 import type { AccountEntity } from '../../../accounts/models/account'
 import type { CategoryEntity } from '../../../categories/models/category'
@@ -36,6 +36,7 @@ const {
   primaryCategories,
   subcategories,
   selectedPrimaryId,
+  selectedCategory,
   dateText,
   sign,
   selectPrimary,
@@ -47,9 +48,12 @@ const {
 })
 
 const vehicleStore = useVehicleStore()
-const isTraffic = computed(() => selectedPrimaryId.value === transportId)
+const isTraffic = computed(() =>
+  canSyncToVehicle(selectedPrimaryId.value, draft.categoryId, selectedCategory.value?.name ?? ''),
+)
 watch(isTraffic, (active) => {
   if (active) void vehicleStore.initialize()
+  else syncToVehicle.value = false
 }, { immediate: true })
 
 function saveChanges(): void {

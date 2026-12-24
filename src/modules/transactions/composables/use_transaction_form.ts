@@ -129,7 +129,14 @@ export function useTransactionForm(options: TransactionFormOptions) {
       merchant: form.merchant,
       remark: form.remark,
       sourceTag: account?.name ?? '手动记账',
-      ...expenseLink(form.primaryCategoryId, form.vehicleId, options.transaction.value, form.syncToVehicle),
+      ...expenseLink(
+        form.primaryCategoryId,
+        form.vehicleId,
+        options.transaction.value,
+        form.syncToVehicle,
+        categoryId,
+        options.categories.value.find((item) => item.id === categoryId)?.name ?? '',
+      ),
     }
   }
 

@@ -133,6 +133,14 @@ describe('buildVehicleCostSummary', () => {
           vehicleId: null,
         }),
         transaction({ id: 'food', primaryCategoryId: 'category:expense:food', isVehicleExpense: false }),
+        transaction({
+          id: 'transit',
+          amount: 400,
+          categoryId: 'category:expense:transport:2',
+          subcategoryName: '公共交通',
+          isVehicleExpense: true,
+          vehicleId: 'vehicle:a',
+        }),
         transaction({ id: 'refund', flowType: 'INCOME' }),
       ],
       fuelLogs: [

@@ -23,7 +23,7 @@ describe('交通支出与车主模式共用账单', () => {
     }])
     expect(options.map(row => row.label)).toEqual([
       '燃油费', '停车费', '车辆保险', '装饰美容', '高速通行费', '维修保养',
-      '违章罚款', '车辆改装', '其他', '充电费', '公共交通',
+      '违章罚款', '车辆改装', '其他', '充电费',
     ])
     expect(options[5].id).toBe(`${transportId}:4`)
     expect(guessBillCategory('交强险保费', 'EXPENSE').categoryId).toBe(input.categoryId)
@@ -175,6 +175,39 @@ describe('交通支出与车主模式共用账单', () => {
     expect(store.costSummary.expenses.map((row) => row.id)).not.toContain(fuelBillId)
     expect(store.costSummary.expenseCount).toBe(0)
     expect(store.costSummary.totalCost).toBe(0)
+  })
+
+  it('公共交通即使勾选同步也不计入车主费用，关联草稿会解除绑定', async () => {
+    setActivePinia(createPinia())
+    const ledger = useTransactionStore()
+    const store = useVehicleStore()
+    await Promise.all([store.initialize(), ledger.initialize()])
+    store.setPeriodMode('ALL')
+    const beforeCost = store.costSummary.totalCost
+    const transitId = await ledger.createTransaction({
+      accountId: ledger.accounts[0].id,
+      categoryId: `${transportId}:2`,
+      amount: 400,
+      flowType: 'EXPENSE',
+      transactedAt: new Date(2026, 11, 18, 8, 30).getTime(),
+      merchant: '测试地铁',
+      remark: '',
+      sourceTag: '手动记账',
+      isVehicleExpense: true,
+      vehicleId: null,
+    })
+    expect(store.costSummary.expenses.map((row) => row.id)).not.toContain(transitId)
+    expect(store.costSummary.totalCost).toBe(beforeCost)
+    const transit = ledger.transactions.find((row) => row.id === transitId)!
+    expect(vehicleBindDraft(transit, null, true)).toMatchObject({
+      isVehicleExpense: false, vehicleId: null,
+    })
+    expect(expenseLink(transportId, null, transit, true, transit.categoryId, transit.subcategoryName)).toEqual({
+      isVehicleExpense: false, vehicleId: null,
+    })
+    expect(ledger.transactions.find((row) => row.id === transitId)).toMatchObject({
+      amount: 400, merchant: '测试地铁', categoryId: `${transportId}:2`,
+    })
   })
 
   it('新增维保记录可以删除，且不会生成日常账单', async () => {

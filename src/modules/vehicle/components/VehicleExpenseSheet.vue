@@ -4,7 +4,7 @@ import BaseSheet from '../../../shared/components/BaseSheet.vue'
 import { formatCentsPlain } from '../../../shared/utils/money'
 import type { TransactionView } from '../../transactions/models/transaction'
 import { useTransactionStore } from '../../transactions/stores/use_transaction_store'
-import { buildExpenseDraft, expenseDay, expenseOptions } from '../services/vehicle_expense'
+import { buildExpenseDraft, expenseDay, expenseOptions, isPublicTransitExpense } from '../services/vehicle_expense'
 import { useVehicleStore } from '../stores/use_vehicle_store'
 import VehicleEntryKind from './VehicleEntryKind.vue'
 import VehicleFuelSheet from './VehicleFuelSheet.vue'
@@ -22,7 +22,7 @@ const store = useVehicleStore()
 const original = props.expense
 const options = computed(() => {
   const items = expenseOptions(ledger.categories)
-  if (original && !items.some(item => item.id === original.categoryId)) {
+  if (original && !isPublicTransitExpense(original) && !items.some(item => item.id === original.categoryId)) {
     items.unshift({ id: original.categoryId, label: original.subcategoryName || original.primaryCategoryName })
   }
   return items

@@ -7,7 +7,7 @@ import type {
   VehiclePeriodMode,
 } from '../models/vehicle'
 import { calculateAverageConsumption } from './automotive_engine'
-import { expenseLabel } from './vehicle_expense'
+import { expenseLabel, isPublicTransitExpense } from './vehicle_expense'
 
 type Expense = Pick<TransactionView, 'vehicleId' | 'transactedAt' | 'amount' | 'subcategoryName'>
 
@@ -39,6 +39,7 @@ export function buildVehicleCostSummary(input: {
   const expenses: TransactionView[] = []
   for (const row of input.transactions) {
     if (row.flowType !== 'EXPENSE' || linked.has(row.id) || !row.isVehicleExpense) continue
+    if (isPublicTransitExpense(row)) continue
     const vehicleId = row.vehicleId ?? onlyVehicle
     if (scopedVehicleId !== null && vehicleId !== scopedVehicleId) continue
     expenses.push(row.vehicleId === vehicleId ? row : { ...row, vehicleId })

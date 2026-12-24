@@ -4,6 +4,8 @@ import type { TransactionDraft, TransactionView } from '../../transactions/model
 import { yuanToCents } from '../../../shared/utils/money'
 
 export const transportId = buildCategoryId('EXPENSE', 'transport')
+/** 默认交通子分类「公共交通」的持久化 ID，下标来自 default_categories。 */
+export const publicTransitId = `${transportId}:2`
 
 const aliases = new Map([
   ['保险', '车辆保险'], ['车险', '车辆保险'], ['高速通行', '高速通行费'],
@@ -11,7 +13,7 @@ const aliases = new Map([
 ])
 const order = [
   '燃油费', '停车费', '车辆保险', '装饰美容', '高速通行费', '维修保养',
-  '违章罚款', '车辆改装', '其他', '充电费', '公共交通',
+  '违章罚款', '车辆改装', '其他', '充电费',
 ]
 
 export function expenseLabel(name: string): string {
@@ -22,6 +24,7 @@ export function expenseOptions(categories: CategoryEntity[]) {
   const options = new Map<string, string>()
   for (const category of categories) {
     if (category.parentId !== transportId || category.flowType !== 'EXPENSE') continue
+    if (isPublicTransitCategory(category.id, category.name)) continue
     const label = expenseLabel(category.name)
     if (!options.has(label) || label === category.name) options.set(label, category.id)
   }
@@ -29,18 +32,41 @@ export function expenseOptions(categories: CategoryEntity[]) {
   return [...options].map(([label, id]) => ({ label, id })).sort((a, b) => rank(a.label) - rank(b.label))
 }
 
+export function isPublicTransitCategory(categoryId: string, name = ''): boolean {
+  return categoryId === publicTransitId || name === '公共交通'
+}
+
+export function isPublicTransitExpense(
+  row: Pick<TransactionView, 'categoryId' | 'subcategoryName'>,
+): boolean {
+  return isPublicTransitCategory(row.categoryId, row.subcategoryName)
+}
+
 export function isTransportExpense(row: Pick<TransactionView, 'flowType' | 'primaryCategoryId'>): boolean {
   return row.flowType === 'EXPENSE' && row.primaryCategoryId === transportId
 }
 
-/** 交通账单需显式绑定后才计入车主支出；改成非交通分类时解除关联。 */
+/** 可同步到车主模式的交通支出：交通分类且不是公共交通。 */
+export function isVehicleSyncableExpense(
+  row: Pick<TransactionView, 'flowType' | 'primaryCategoryId' | 'categoryId' | 'subcategoryName'>,
+): boolean {
+  return isTransportExpense(row) && !isPublicTransitExpense(row)
+}
+
+export function canSyncToVehicle(primaryId: string, categoryId: string, subcategoryName = ''): boolean {
+  return primaryId === transportId && !isPublicTransitCategory(categoryId, subcategoryName)
+}
+
+/** 交通账单需显式绑定后才计入车主支出；公共交通与非交通分类均不关联车主。 */
 export function expenseLink(
   primaryId: string,
   vehicleId: string | null,
   previous?: TransactionView | null,
   syncToVehicle = previous?.isVehicleExpense ?? false,
+  categoryId = previous?.categoryId ?? '',
+  subcategoryName = previous?.subcategoryName ?? '',
 ) {
-  const linked = primaryId === transportId && syncToVehicle
+  const linked = canSyncToVehicle(primaryId, categoryId, subcategoryName) && syncToVehicle
   return { isVehicleExpense: linked, vehicleId: linked ? vehicleId : null }
 }
 
@@ -59,7 +85,7 @@ export function vehicleBindDraft(
     remark: row.remark,
     sourceTag: row.sourceTag,
     giftReturned: row.giftReturned,
-    ...expenseLink(row.primaryCategoryId, vehicleId, row, syncToVehicle),
+    ...expenseLink(row.primaryCategoryId, vehicleId, row, syncToVehicle, row.categoryId, row.subcategoryName),
   }
 }
 
@@ -78,6 +104,7 @@ export function buildExpenseDraft(input: {
   remark: string
 }, previous?: TransactionView | null): TransactionDraft {
   if (!input.categoryId || !input.label) throw new Error('请先在分类管理中添加交通子分类')
+  if (isPublicTransitCategory(input.categoryId, input.label)) throw new Error('公共交通不计入车主费用')
   if (!input.accountId) throw new Error('请选择支付账户')
   const amount = yuanToCents(input.amount)
   if (!/^\d+(?:\.\d{1,2})?$/.test(input.amount) || !Number.isSafeInteger(amount) || amount <= 0) {
