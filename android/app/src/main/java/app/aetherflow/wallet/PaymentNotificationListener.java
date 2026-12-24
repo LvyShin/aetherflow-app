@@ -12,10 +12,12 @@ import android.text.TextUtils;
 import com.getcapacitor.JSObject;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -80,63 +82,96 @@ public class PaymentNotificationListener extends NotificationListenerService {
         if (channel == null) {
             return;
         }
-        JSObject event = paymentEvent(sbn, channel, true);
-        if (event != null) AutoAccountingPlugin.emitPaymentEvent(getApplicationContext(), event);
+        for (JSObject event : paymentEvents(sbn, channel, true)) {
+            AutoAccountingPlugin.emitPaymentEvent(getApplicationContext(), event);
+        }
     }
 
     // 通知栏回查与实时监听共用筛选和指纹，但回查不能重放回调、覆盖诊断或再次入队。
-    JSObject reviewNotification(StatusBarNotification sbn, java.util.Set<String> allowed) {
+    List<JSObject> reviewNotifications(StatusBarNotification sbn, java.util.Set<String> allowed) {
         String channel = PACKAGE_CHANNELS.get(sbn.getPackageName());
-        if (channel == null || !allowed.contains(channel)) return null;
-        return paymentEvent(sbn, channel, false);
+        if (channel == null || !allowed.contains(channel)) return Collections.emptyList();
+        return paymentEvents(sbn, channel, false);
     }
 
-    private JSObject paymentEvent(StatusBarNotification sbn, String channel, boolean live) {
+    private List<JSObject> paymentEvents(StatusBarNotification sbn, String channel, boolean live) {
         Notification notification = sbn.getNotification();
-        if (sbn.isOngoing() || notification != null && (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
-            if (live) PaymentEventStore.filtered(this, channel, "summary");
-            return null;
+        if (sbn.isOngoing() || notification == null) {
+            if (live) PaymentEventStore.filtered(this, channel, notification == null ? "empty" : "summary");
+            return Collections.emptyList();
         }
-        Bundle extras = notification == null ? null : notification.extras;
+        boolean summary = (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
+        // 实时回调里分组摘要容易和子通知重复；回查时子通知可能已被折叠，需要从摘要拆出成交行。
+        if (summary && live) {
+            PaymentEventStore.filtered(this, channel, "summary");
+            return Collections.emptyList();
+        }
+        Bundle extras = notification.extras;
         if (extras == null) {
             if (live) PaymentEventStore.filtered(this, channel, "empty");
-            return null;
+            return Collections.emptyList();
         }
 
-        String title = safeText(extras.getCharSequence(Notification.EXTRA_TITLE));
+        String rawTitle = safeText(extras.getCharSequence(Notification.EXTRA_TITLE));
         String expandedTitle = safeText(extras.getCharSequence(Notification.EXTRA_TITLE_BIG));
-        Bundle latest = latestMessage(extras);
-        String sender = messageSender(latest);
-        String text = latest == null ? notificationText(extras, notification.tickerText)
-            : safeText(latest.getCharSequence("text"));
+        List<JSObject> events = new ArrayList<>();
+        List<MessagePart> messages = allMessages(extras);
+        for (MessagePart message : messages) {
+            JSObject event = buildEvent(sbn, channel, rawTitle, expandedTitle,
+                message.sender, message.text, message.time > 0 ? message.time : sbn.getPostTime());
+            if (event != null) events.add(event);
+        }
+        // 会话里只有摘要或聊天时，仍从展开正文和明细行拆出每一笔成交。
+        if (events.isEmpty()) {
+            String combined = notificationText(extras, notification.tickerText);
+            List<String> receipts = PaymentSignals.paymentReceipts(
+                extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES), combined);
+            if (receipts.size() > 1) {
+                for (String receipt : receipts) {
+                    JSObject event = buildEvent(sbn, channel, rawTitle, expandedTitle,
+                        "", receipt, sbn.getPostTime());
+                    if (event != null) events.add(event);
+                }
+            } else {
+                JSObject event = buildEvent(sbn, channel, rawTitle, expandedTitle,
+                    "", combined, sbn.getPostTime());
+                if (event != null) events.add(event);
+            }
+        }
+        if (events.isEmpty() && live) PaymentEventStore.filtered(this, channel, "filtered");
+        return events;
+    }
+
+    private JSObject buildEvent(
+        StatusBarNotification sbn,
+        String channel,
+        String rawTitle,
+        String expandedTitle,
+        String sender,
+        String rawText,
+        long postedAt
+    ) {
+        String title = rawTitle;
+        String text = rawText;
         if ("wechat".equals(channel)) {
-            String rawTitle = title;
-            title = PaymentSignals.resolveWechatTitle(title, expandedTitle, sender);
+            title = PaymentSignals.resolveWechatTitle(rawTitle, expandedTitle, sender);
             title = PaymentSignals.promoteWechatTitle(rawTitle, title, text);
             text = PaymentSignals.promoteWechatText(rawTitle, sender, text);
         } else if (title.isEmpty()) {
             title = expandedTitle;
         }
 
-        if (TextUtils.isEmpty(title) && TextUtils.isEmpty(text)) {
-            if (live) PaymentEventStore.filtered(this, channel, "empty");
-            return null;
-        }
-
-        // 过滤明显非交易类通知，降低误入账
-        if (!PaymentSignals.acceptsNotification(channel, title, text)) {
-            if (live) PaymentEventStore.filtered(this, channel, "filtered");
-            return null;
-        }
+        if (TextUtils.isEmpty(title) && TextUtils.isEmpty(text)) return null;
+        if (!PaymentSignals.acceptsNotification(channel, title, text)) return null;
 
         JSObject event = new JSObject();
         event.put("channel", channel);
         event.put("packageName", sbn.getPackageName());
         event.put("title", PaymentSignals.paymentLabel(channel, title));
         event.put("text", PaymentSignals.paymentLabel(channel, text));
-        event.put("postedAt", sbn.getPostTime());
-        // 继续使用系统通知键计算不透明指纹，避免混淆同一时刻的两笔独立支付。
-        String key = sbn.getKey() + ":" + sbn.getPostTime() + ":" + title + ":" + text;
+        event.put("postedAt", postedAt);
+        // 同一通知更新时 postTime 会变，身份跟通知键和成交正文走，避免同一笔被改写成新事件。
+        String key = sbn.getKey() + ":" + postedAt + ":" + title + ":" + text;
         event.put("eventId", "nl:" + UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)));
         return event;
     }
@@ -145,12 +180,18 @@ public class PaymentNotificationListener extends NotificationListenerService {
         return value == null ? "" : value.toString().trim();
     }
 
-    // 消息样式只取最新一条的发送者和正文，避免拼入历史会话或折叠摘要中的旧金额。
-    private static Bundle latestMessage(Bundle extras) {
+    private static List<MessagePart> allMessages(Bundle extras) {
         Parcelable[] messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
-        if (messages == null || messages.length == 0) return null;
-        Parcelable last = messages[messages.length - 1];
-        return last instanceof Bundle ? (Bundle) last : null;
+        if (messages == null || messages.length == 0) return Collections.emptyList();
+        List<MessagePart> parts = new ArrayList<>();
+        for (Parcelable item : messages) {
+            if (!(item instanceof Bundle)) continue;
+            Bundle message = (Bundle) item;
+            String text = safeText(message.getCharSequence("text"));
+            if (text.isEmpty()) continue;
+            parts.add(new MessagePart(messageSender(message), text, message.getLong("time")));
+        }
+        return parts;
     }
 
     private static String messageSender(Bundle message) {
@@ -169,5 +210,17 @@ public class PaymentNotificationListener extends NotificationListenerService {
         parts.add(safeText(extras.getCharSequence(Notification.EXTRA_TEXT)));
         parts.remove("");
         return parts.isEmpty() ? safeText(ticker) : TextUtils.join("\n", parts);
+    }
+
+    private static final class MessagePart {
+        final String sender;
+        final String text;
+        final long time;
+
+        MessagePart(String sender, String text, long time) {
+            this.sender = sender;
+            this.text = text;
+            this.time = time;
+        }
     }
 }

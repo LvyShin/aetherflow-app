@@ -53,12 +53,23 @@ public class SmsPaymentReceiver extends BroadcastReceiver {
         JSObject event = new JSObject();
         event.put("channel", "sms");
         event.put("packageName", "android.telephony.sms");
-        event.put("title", sender);
+        String normalizedSender = normalizeSender(sender);
+        event.put("title", normalizedSender);
         event.put("text", body);
         long timestamp = sentAt > 0 && sentAt <= receivedAt ? sentAt : receivedAt;
         event.put("postedAt", timestamp);
-        String key = sender + ":" + timestamp + ":" + body;
-        event.put("eventId", "sms:" + UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)));
+        event.put("eventId", smsEventId(normalizedSender, body));
         return event;
+    }
+
+    /** 厂商收件箱经常没有 DATE_SENT，实时广播时间和 inbox DATE 会对不齐；身份只取号码和正文。 */
+    static String smsEventId(String sender, String body) {
+        String key = normalizeSender(sender) + ":" + (body == null ? "" : body);
+        return "sms:" + UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static String normalizeSender(String sender) {
+        if (sender == null) return "";
+        return sender.replaceAll("[\\s-]", "").replaceFirst("^\\+?86", "");
     }
 }

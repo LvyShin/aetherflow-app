@@ -87,8 +87,9 @@ final class DevicePaymentReview {
                 if (visible != null) {
                     for (StatusBarNotification note : visible) {
                         if (note == null || note.getPostTime() < start || note.getPostTime() > end) continue;
-                        JSObject event = listener.reviewNotification(note, allowed);
-                        if (event != null && seen.add(event.optString("eventId"))) events.put(event);
+                        for (JSObject event : listener.reviewNotifications(note, allowed)) {
+                            if (event != null && seen.add(event.optString("eventId"))) events.put(event);
+                        }
                     }
                 }
             } catch (RuntimeException ignored) {

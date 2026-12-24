@@ -58,6 +58,19 @@ describe('device_review 银行短信可信回执', () => {
     expect(review.unparsed).toEqual(['nl:transfer-pending'])
   })
 
+  it('折叠通知中的两笔扫码付款拆成两条补录候选', async () => {
+    const postedAt = end - 60_000
+    const review = await prepareDeviceReview({
+      events: [{
+        channel: 'wechat', packageName: 'com.tencent.mm', eventId: 'nl:folded-scan',
+        title: '微信支付', text: '已支付¥3.00\n已支付¥5.00', postedAt,
+      }],
+      end, truncated: false, smsUnavailable: false, notificationsUnavailable: false,
+    }, ['wechat'])
+    expect(review.unparsed).toEqual([])
+    expect(review.candidates.map(row => row.draft.amount).sort((a, b) => a - b)).toEqual([300, 500])
+  })
+
   it('未完成或金额冲突的银行短信仍不可信', async () => {
     const review = await prepareDeviceReview({
       events: [

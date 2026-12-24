@@ -56,6 +56,23 @@ public class PaymentSignalsTest {
     }
 
     @Test
+    public void keepsEachCollapsedPaymentReceipt() {
+        assertEquals(
+            java.util.Arrays.asList("已支付¥3.00", "已支付¥5.00"),
+            PaymentSignals.paymentReceipts(
+                new String[]{"已支付¥3.00", "已支付¥5.00"},
+                "已支付¥3.00\n已支付¥5.00"));
+        assertEquals("95599", SmsPaymentReceiver.normalizeSender("+86 95599"));
+        assertEquals("95599", SmsPaymentReceiver.normalizeSender("95599"));
+        String body = "【中国农业银行】微信支付微信转账于12月24日08:11向您尾号1234账户完成财付通交易人民币10.00";
+        String live = SmsPaymentReceiver.smsEventId("95599", body);
+        String review = SmsPaymentReceiver.smsEventId("+86 95599", body);
+        String later = SmsPaymentReceiver.smsEventId("95599", body + "，余额110.00");
+        assertEquals(live, review);
+        assertFalse(live.equals(later));
+    }
+
+    @Test
     public void extractsReceiptFieldsWithoutChatHistory() {
         assertEquals("交易类型：转账\n交易金额：¥200.00\n交易状态：转账完成",
             PaymentSignals.receiptLines(new String[]{"交易类型：转账", "交易金额：¥200.00", "交易状态：转账完成"}));

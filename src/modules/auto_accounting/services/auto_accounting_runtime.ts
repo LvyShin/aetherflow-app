@@ -7,6 +7,7 @@ import { useSettingsStore } from '../../settings/stores/use_settings_store'
 import { useTransactionStore } from '../../transactions/stores/use_transaction_store'
 import { deviceReviewOutcome, runDeviceReview } from './automatic_review'
 import { resolveChannelFromPackage } from './channel_packages'
+import { expandPaymentEvents } from './payment_event_expand'
 import { parsePaymentText, toAutoAccountingDraft } from './payment_parser'
 
 let paymentListener: PluginListenerHandle | null = null
@@ -84,6 +85,23 @@ export async function handlePaymentEvent(event: RawPaymentEvent): Promise<Paymen
   if (!channel) return 'unsupported'
   if (!settingsStore.autoAccounting.channels[channel]) return 'channelDisabled'
 
+  const parts = expandPaymentEvents(event)
+  if (parts.length === 1) return handleSinglePaymentEvent(parts[0], channel)
+
+  const outcomes: PaymentOutcome[] = []
+  for (const part of parts) outcomes.push(await handleSinglePaymentEvent(part, channel))
+  if (outcomes.includes('failed')) return 'failed'
+  if (outcomes.includes('inserted')) return 'inserted'
+  if (outcomes.every((outcome) => outcome === 'duplicate')) return 'duplicate'
+  if (outcomes.includes('unparsed')) return 'unparsed'
+  return outcomes[0] ?? 'unparsed'
+}
+
+async function handleSinglePaymentEvent(
+  event: RawPaymentEvent,
+  channel: NonNullable<ReturnType<typeof resolveChannelFromPackage>>,
+): Promise<PaymentOutcome> {
+  const settingsStore = useSettingsStore()
   const parsed = parsePaymentText(event.title, event.text, event.postedAt)
   if (!parsed) return 'unparsed'
 

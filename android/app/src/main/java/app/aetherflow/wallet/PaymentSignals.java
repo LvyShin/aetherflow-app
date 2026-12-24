@@ -1,6 +1,9 @@
 package app.aetherflow.wallet;
 
 import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.regex.Pattern;
 
 /** 入队前只做来源和敏感信息筛选，金额、收支方向交由统一解析器判断。 */
@@ -142,6 +145,31 @@ final class PaymentSignals {
         if (!namedService && !SERVICE_NUMBER.matcher(number).matches()) return false;
         return text.matches("(?s).*\\d.*") && (namedService || BANK_SERVICE.matcher(number).matches()
             || SERVICE_NAME.matcher(text).find() || RECEIPT.matcher(text).find());
+    }
+
+    /** 折叠后的多笔成交要逐条保留；不能只拿最后一行，否则前一笔金额会把后一笔挡掉。 */
+    static List<String> paymentReceipts(CharSequence[] lines, String combined) {
+        LinkedHashSet<String> receipts = new LinkedHashSet<>();
+        if (lines != null) {
+            for (CharSequence line : lines) {
+                String text = line == null ? "" : line.toString().trim();
+                if (looksLikeReceiptLine(text)) receipts.add(text);
+            }
+        }
+        if (receipts.size() < 2 && combined != null) {
+            for (String line : combined.split("\\r?\\n")) {
+                String text = line.trim();
+                if (looksLikeReceiptLine(text)) receipts.add(text);
+            }
+        }
+        return new ArrayList<>(receipts);
+    }
+
+    static boolean looksLikeReceiptLine(String text) {
+        String value = normalize(text == null ? "" : text);
+        if (value.isEmpty() || SENSITIVE.matcher(value).find() || !value.matches("(?s).*\\d.*")) return false;
+        if (value.matches(".*\\d+条(?:新?消息)?.*") && !ACTION.matcher(value).find()) return false;
+        return ACTION.matcher(value).find();
     }
 
     /** 明细卡片的金额可能不在最后一行，普通会话的多条历史消息不能拼起来记账。 */

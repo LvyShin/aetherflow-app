@@ -4,6 +4,7 @@ import { parseYuanTextToCents } from '../../../shared/utils/money'
 import type { AutoAccountingChannel } from '../../settings/models/settings'
 import { REVIEW_WINDOW_MS, reviewStart, type ReconciliationDraft } from '../../transactions/services/reconciliation'
 import { resolveChannelFromPackage } from './channel_packages'
+import { expandPaymentEvents } from './payment_event_expand'
 import { parsePaymentText, toAutoAccountingDraft, type ParsedPayment } from './payment_parser'
 
 export interface DeviceCandidate {
@@ -47,23 +48,30 @@ export async function prepareDeviceReview(input: DevicePayments, channels: AutoA
   const start = reviewStart(input.end)
   const candidates: DeviceCandidate[] = []
   const unparsed: string[] = []
-  for (const event of input.events) {
-    const channel = resolveChannelFromPackage(event.packageName, event.channel)
-    if (!channel || event.channel !== channel || !channels.includes(channel)
-      || !event.eventId?.trim() || !Number.isSafeInteger(event.postedAt)
-      || !(event.postedAt >= start && event.postedAt <= input.end)) continue
-    const parsed = parsePaymentText(event.title, event.text, event.postedAt)
-    if (!parsed) {
-      unparsed.push(event.eventId)
+  for (const raw of input.events) {
+    const channel = resolveChannelFromPackage(raw.packageName, raw.channel)
+    if (!channel || raw.channel !== channel || !channels.includes(channel)
+      || !raw.eventId?.trim() || !Number.isSafeInteger(raw.postedAt)
+      || !(raw.postedAt >= start && raw.postedAt <= input.end)) continue
+    const parts = expandPaymentEvents(raw)
+    if (parts.length === 1 && !parsePaymentText(parts[0].title, parts[0].text, parts[0].postedAt)) {
+      unparsed.push(raw.eventId)
       continue
     }
-    const draft = await toAutoAccountingDraft(channel, parsed, event.eventId)
-    if (!draft.externalId) continue
-    const sourceTag = draft.sourceTag.replace(/自动记账|记账$/, '对账补录')
-    candidates.push({
-      eventId: event.eventId, channel, trusted: trustedReceipt(event, parsed),
-      draft: { ...draft, externalId: draft.externalId, sourceTag, remark: draft.remark.replace(draft.sourceTag, sourceTag) },
-    })
+    for (const event of parts) {
+      const parsed = parsePaymentText(event.title, event.text, event.postedAt)
+      if (!parsed) {
+        unparsed.push(event.eventId)
+        continue
+      }
+      const draft = await toAutoAccountingDraft(channel, parsed, event.eventId)
+      if (!draft.externalId) continue
+      const sourceTag = draft.sourceTag.replace(/自动记账|记账$/, '对账补录')
+      candidates.push({
+        eventId: event.eventId, channel, trusted: trustedReceipt(event, parsed),
+        draft: { ...draft, externalId: draft.externalId, sourceTag, remark: draft.remark.replace(draft.sourceTag, sourceTag) },
+      })
+    }
   }
   return { candidates, unparsed }
 }

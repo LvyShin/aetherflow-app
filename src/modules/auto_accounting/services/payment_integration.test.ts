@@ -139,6 +139,35 @@ describe('模拟系统事件 → 解析 → 实际 SQLite 入账', () => {
     expect(bank?.remark).toContain('尾号2233')
   })
 
+  it('同一条银行短信重放不重复，正文不同的同额短信仍各自入账', async () => {
+    const text = '【中国农业银行】微信支付微信转账于12月24日08:11向您尾号1234账户完成财付通交易人民币10.00，余额100.00'
+    const live = payment('android.telephony.sms', '95599', text)
+    expect(await handlePaymentEvent(live)).toBe('inserted')
+    expect(await handlePaymentEvent({ ...live, postedAt: live.postedAt + 1800 })).toBe('duplicate')
+    const later = payment(
+      'android.telephony.sms',
+      '95599',
+      '【中国农业银行】微信支付微信转账于12月24日08:33向您尾号1234账户完成财付通交易人民币10.00，余额110.00',
+      240_000,
+    )
+    expect(await handlePaymentEvent(later)).toBe('inserted')
+    const rows = (await repository.listTransactions()).filter((row) => row.amount === 1000 && row.flowType === 'INCOME')
+    expect(rows).toHaveLength(2)
+  })
+
+  it('折叠通知里的两笔扫码付款分别入账', async () => {
+    const folded = payment(
+      'com.tencent.mm',
+      '微信支付',
+      '已支付¥3.00\n已支付¥5.00',
+    )
+    expect(await handlePaymentEvent(folded)).toBe('inserted')
+    const rows = (await repository.listTransactions()).filter((row) => [300, 500].includes(row.amount))
+    expect(rows).toHaveLength(2)
+    expect(rows.map((row) => row.amount).sort((a, b) => a - b)).toEqual([300, 500])
+    expect(await handlePaymentEvent(folded)).toBe('duplicate')
+  })
+
   it('同一交易单号的通知更新保留一笔，不接受未知来源和待支付提醒', async () => {
     const order = payment('com.taobao.taobao', '淘宝', '订单号:12345678，实付29.90元')
     expect(await handlePaymentEvent(order)).toBe('inserted')
